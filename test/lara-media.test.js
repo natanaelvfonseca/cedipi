@@ -184,3 +184,35 @@ test("WhatsApp conversations UI has no manual attachment-analysis button",async(
  assert.equal(ui.includes("Ler com Lara IA"),false);
  assert.equal(ui.includes("MediaAnalysisAction"),false);
 });
+
+
+test("a medical order with omitted or malformed exam names cannot advance",()=>{
+ const result=parseMediaResult(JSON.stringify({
+  category:"medical_order",readable:true,summary:"Pedido",examNames:["Ultrassom de tireoide",null],
+ }));
+ assert.equal(result.readable,false);
+ assert.equal(parseMediaResult(JSON.stringify({
+  category:"medical_order",readable:true,summary:"Pedido",examNames:[],
+ })).readable,false);
+});
+
+test("worker does not advance a multi-page order with an unreadable later page",async()=>{
+ const job={phone,lease_id:"414a66cd-a1ad-4429-981b-f79ea161972e"};
+ const rows=[1,2].map(id=>({id,body:"Imagem recebida",message_id:"page-"+id,remote_jid:jid,media_kind:"image",attempts:1}));
+ let sent;
+ const worker=createLaraWorker({
+  enabled:true,cutoverConfirmed:true,controlBackend:"database",allowedPhone:phone,
+  canReply:async()=>true,mediaEnabled:true,
+  repo:{claimNextLaraJob:async()=>job,claimLaraBatch:async()=>rows,
+   hasNewerPendingMessages:async()=>false,countRecentLaraReplies:async()=>0,
+   createLaraHandoff:async()=>assert.fail("Request a clearer copy first"),
+   prepareLaraSend:async()=>true,finishLaraDelivery:async()=>{},releaseLaraLease:async()=>{}},
+  clinicalAssistant:{handleMedicalOrder:async()=>assert.fail("Incomplete order must not advance")},
+  mediaService:{process:async({messageId})=>({status:"done",category:"medical_order",
+   readable:messageId==="page-1",exam_names:["Ultrassom de tireoide"]})},
+  evolutionFactory:()=>({sendText:async(_phone,text)=>{sent=text;return {key:{id:"reply"}};}}),
+ });
+ assert.equal((await worker.runOnce()).status,"sent");
+ assert.match(sent,/não consegui ler|foto mais nítida/i);
+ assert.doesNotMatch(sent,/confirme digitando/i);
+});
