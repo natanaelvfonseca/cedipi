@@ -328,7 +328,7 @@ export function createCedipiClinicalAssistant({
       if(!option||!option.start||!option.doctor) {
         return reply("Por favor, responda com o número de uma das opções de horário exibidas, ou me diga outra data no formato DD/MM/AAAA.");
       }
-      if(new Date(option.start).getTime()<=Date.now()) {
+      if(new Date(option.start).getTime()<=now().getTime()) {
         await repo.saveLaraSession(phone,{state:"awaiting_date",exam_code:current.code});
         return reply("Esse horário já passou. Informe outra data no formato DD/MM/AAAA.");
       }
