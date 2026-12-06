@@ -1,4 +1,4 @@
-import { requireAgendaPolicy } from "./agenda-policy.js";
+import { requireStoredAgendaPolicy } from "./agenda-policy.js";
 import { getDatabasePool } from "./database.js";
 import { expireNativeHolds } from "./native-calendar.js";
 
@@ -61,7 +61,7 @@ export async function listProposedExamTimes({ exam, date, doctorName, limit = 3 
   if (!datePattern.test(date) || !exam?.duration_minutes ||
       !Array.isArray(exam.doctor_names) || !exam.doctor_names.length) return [];
   if (process.env.CEDIPI_APPOINTMENTS_BACKEND === "native") {
-    requireAgendaPolicy("availability");
+    await requireStoredAgendaPolicy("availability",{},pool);
     await expireNativeHolds(pool);
   }
   // Read the one authoritative internal CEDIPI calendar.
