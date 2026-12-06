@@ -66,13 +66,13 @@ export async function claimLaraBatch(job, pool = getDatabasePool()) {
   }
 }
 
-export async function latestLaraHistory(phone, pool = getDatabasePool(), limit = 12) {
+export async function latestLaraHistory(phone, pool = getDatabasePool(), limit = 50) {
   const result = await pool.query(
     "SELECT role, content FROM ("
     + " SELECT id, role, content FROM lara_history"
     + " WHERE phone=$1 ORDER BY id DESC LIMIT $2"
     + ") messages ORDER BY id ASC;",
-    [phone, Math.min(20, Math.max(1, limit))],
+    [phone, Math.min(50, Math.max(1, limit))],
   );
   return result.rows;
 }
