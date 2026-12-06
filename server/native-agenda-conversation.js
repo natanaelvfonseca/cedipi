@@ -1,3 +1,4 @@
+import { AgendaPolicyError, requireAgendaPolicy } from "./agenda-policy.js";
 import { NativeCalendarError } from "./native-calendar.js";
 import { listNativePatientAppointments, changeNativePatientAppointment } from "./native-calendar-actions.js";
 
@@ -57,6 +58,7 @@ export function createNativeAgendaConversation({
     return reply("Para qual data deseja remarcar *"+describe(booking)+"*? Informe DD/MM/AAAA ou amanhã.");
   };
   const confirm=async(phone,action,booking,slot)=>{
+    requireAgendaPolicy(action,{originalStart:booking.start,targetStart:slot?.start,now:now().getTime()});
     await save(phone,{step:"confirm",action,booking,slot});
     return reply(action==="cancel"
       ?"Confirma o cancelamento de *"+describe(booking)+"*? Responda sim ou não."
@@ -78,10 +80,10 @@ export function createNativeAgendaConversation({
       if(negated)return reply("Entendi. Não vou alterar nenhum agendamento. Como posso ajudar?");
       // Consult the model for paraphrases, not for every medical or general query.
       const hint=/\b(agendad[oa]s?|marcad[oa]s?|consulta|horario|horarios|reserva|exame|comparecer|ir|compromisso|data|vaga)\b/.test(message);
-      if(!cancel&&!reschedule&&!list&&hint) {
+      if(!cancel&&!reschedule&&hint&&!/^(meus agendamentos|minhas consultas|meu agendamento|minha consulta|meu horario|meu exame agendado|consultar agendamento|ver agendamento)$/.test(message)) {
         const route=await classifyIntent(raw);
         if(route==="clarify")return reply("Você quer consultar, remarcar ou cancelar um agendamento que já possui, ou marcar um novo?");
-        cancel=route==="cancel";reschedule=route==="reschedule";list=route==="list";
+        if(route!=="other"){cancel=route==="cancel";reschedule=route==="reschedule";list=route==="list";}
       }
       if(!cancel&&!reschedule&&!list)return null;
     }
@@ -123,6 +125,7 @@ export function createNativeAgendaConversation({
         return reply("Vamos recomeçar a consulta dos seus horários.");
       }
       if(cancel&&reschedule)return reply("Você deseja cancelar ou remarcar seu agendamento?");
+      requireAgendaPolicy("list");
       const bookings=await listAppointments({phone});
       if(!bookings.length)return reply("Não encontrei agendamentos futuros para este número. Se a reserva estiver em outro contato, a recepção poderá conferir.");
       if(!cancel&&!reschedule)return reply("Seus agendamentos futuros na CEDIPI:\n"+bookings.map(describe).join("\n")+"\nPosso ajudar a remarcar ou cancelar.");
@@ -131,6 +134,10 @@ export function createNativeAgendaConversation({
       await save(phone,{step:"choose",action,bookings});
       return reply("Qual agendamento deseja "+(cancel?"cancelar":"remarcar")+"?\n"+bookings.map((b,i)=>(i+1)+". "+describe(b)).join("\n")+"\nResponda com o número.");
     }catch(error){
+      if(error instanceof AgendaPolicyError){
+        await clear(phone);
+        return reply(error.decision.decision==="deny"?"Não posso realizar essa operação pelas regras da clínica. Nenhum agendamento foi alterado.":"A recepção precisa conferir as regras da clínica para esta solicitação. Nenhum agendamento foi alterado.",error.decision.decision==="deny"?null:error.code);
+      }
       if(!(error instanceof NativeCalendarError))throw error;
       await clear(phone);
       if(["slot_already_occupied","appointment_changed","booking_not_active","outside_medical_schedule","time_out_of_range","appointment_not_found"].includes(error.code))
