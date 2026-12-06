@@ -1,4 +1,4 @@
-import { AgendaPolicyError, requireAgendaPolicy } from "./agenda-policy.js";
+import { AgendaPolicyError, requireStoredAgendaPolicy } from "./agenda-policy.js";
 import { readOpenAiApiKey } from "./openai-credentials.js";
 import { reserveNativeClinicAppointment, NativeCalendarError } from "./native-calendar.js";
 import {
@@ -388,7 +388,7 @@ export function createCedipiClinicalAssistant({
       }
       let times;
       try {
-        if(nativeEnabled)requireAgendaPolicy("availability");
+        if(nativeEnabled)await requireStoredAgendaPolicy("availability");
         times=await repo.listProposedExamTimes({exam:selected,date:day,limit:3});
       }catch(error){
         if(!(error instanceof AgendaPolicyError))throw error;
