@@ -143,13 +143,19 @@ export function createCedipiClinicalAssistant({
   // and requires explicit patient confirmation in answer().
   async function handleMedicalOrder({phone,examNames,requestedText=""}) {
     const official=await repo.listOfficialExams();
+    if(!Array.isArray(examNames)||!examNames.length||examNames.length>24){
+      await repo.saveLaraSession(phone,{state:"awaiting_medical_order",medical_order_codes:[]});
+      return reply("Não consegui identificar todos os exames com segurança. Vou encaminhar o pedido à recepção.","exam_needs_review");
+    }
     const choices=[];
     const unresolved=[];
     const ambiguous=[];
-    for(const name of examNames.slice(0,8)) {
-      if(typeof name!=="string"||name.length>160)continue;
+    for(const name of examNames) {
+      if(typeof name!=="string"||!name.trim()||name.length>160){unresolved.push("invalid");continue;}
       const exact=official.filter(e=>clean(e.name)===clean(name));
-      const candidates=exact.length?exact:findOfficialExamMatches(name,official);
+      // A conversational fuzzy match is not sufficient evidence of a medical order.
+      // Require the complete normalized catalog name; uncertain variants go to staff.
+      const candidates=exact;
       if(candidates.length===1) {
         const exam=candidates[0];
         if(!choices.some(ch=>ch.code===exam.code))choices.push(exam);
@@ -175,6 +181,7 @@ export function createCedipiClinicalAssistant({
     if(choices.length===1) {
       const selected=choices[0];
       if(selected.add_on_only||!Number.isInteger(selected.duration_minutes)) {
+        await repo.saveLaraSession(phone,{state:"awaiting_medical_order",medical_order_codes:[]});
         return reply("Identifiquei *"+selected.name+"* no pedido, mas esse "
           +"procedimento depende de conferência da equipe antes da reserva. "
           +"Vou encaminhar à recepção.","exam_needs_review");
@@ -189,7 +196,11 @@ export function createCedipiClinicalAssistant({
         +(selected.medical_approval?" A confirmação exige aprovação médica.":"")
         +(requireMedicalOrder?" Qual é o nome completo do paciente?":" Para agendar, *qual data você prefere?* Pode responder 'amanhã' ou DD/MM/AAAA."));
     }
-    const options=choices.slice(0,6);
+    if(choices.length>6){
+      await repo.saveLaraSession(phone,{state:"awaiting_medical_order",medical_order_codes:[]});
+      return reply("Recebi um pedido com vários exames. Vou encaminhar à recepção para organizar os agendamentos.","exam_needs_review");
+    }
+    const options=choices;
     await repo.saveLaraSession(phone,{
       state:"awaiting_exam",
       offered_options:options.map(e=>({code:e.code})),
@@ -212,6 +223,13 @@ export function createCedipiClinicalAssistant({
     if(exams.length===0)return null; // Incomplete installation; use existing safe fallback.
     const session=await repo.readLaraSession(phone);
     const current=exams.find(e=>e.code===session.exam_code);
+    const asksPrice=/\b(preco|valor|quanto custa|custa|custo)\b/.test(message);
+    if(nativeEnabled && /\b(convenio|convenios|plano de saude|unimed|bradesco saude|amil)\b/.test(message)) {
+      return reply("Para conferir o atendimento pelo seu convênio, vou encaminhar você à recepção da CEDIPI.","insurance_review");
+    }
+    if(nativeEnabled && /\b(nota fiscal|nf e|nfse)\b/.test(message)) {
+      return reply("Vou encaminhar sua solicitação de nota fiscal à recepção da CEDIPI.","invoice_review");
+    }
     const medical=/(anticoagulante|aas|afin[a-z]* o sangue|warfarina|apixabana|rivaroxabana|medicamento|remedio|phosfoenema|laxante|macrogol|endometriose|preparo intestinal)/.test(message);
     if (intent==="urgent") return reply("Se você está em situação de emergência, procure atendimento de urgência imediatamente. No Brasil, o SAMU atende pelo 192. A Lara não realiza avaliação médica.","urgent");
     if (intent==="human") return reply("Vou encaminhar sua conversa para a recepção da CEDIPI. Uma atendente continuará seu atendimento.","human");
@@ -395,6 +413,7 @@ export function createCedipiClinicalAssistant({
       const examCode=session.offered_options[Number(message)-1]?.code;
       const found=exams.find(e=>e.code===examCode);
       if(found) {
+        if(requireMedicalOrder && (found.add_on_only||!Number.isInteger(found.duration_minutes))) return reply("Esse procedimento precisa de conferência da equipe antes da reserva. Vou encaminhar à recepção.","exam_needs_review");
         if(requireMedicalOrder && !session.medical_order_codes?.includes(found.code)) {
           await repo.saveLaraSession(phone,{state:"awaiting_medical_order",exam_code:found.code,medical_order_codes:[]});
           return reply("Para agendar "+found.name+", envie uma foto legível ou PDF do pedido médico, por favor.");
@@ -410,7 +429,7 @@ export function createCedipiClinicalAssistant({
         state:"awaiting_exam",offered_options:options.map(e=>({code:e.code})),
       });
       return reply("Para não confundir os exames, qual destas opções você deseja?\n"+
-        options.map((e,i)=>(i+1)+". "+e.name+" — "+fmtPrice(e.price_cents)).join("\n")+
+        options.map((e,i)=>(i+1)+". "+e.name+(!nativeEnabled||asksPrice?" — "+fmtPrice(e.price_cents):"")).join("\n")+
         "\nResponda com o número da opção.");
     }
     const selected=matches.length===1?matches[0]:current;
@@ -456,6 +475,11 @@ export function createCedipiClinicalAssistant({
         selected_day:day,offered_options:times,
       });
       return reply(candidateText(times,day));
+    }
+    if(selected && nativeEnabled) {
+      if(/\b(duracao|quanto tempo|demora|minutos)\b/.test(message) && !asksPrice) return reply("O tempo do exame pode variar conforme o atendimento. A recepção pode orientar você.");
+      if(asksPrice) return reply("*"+selected.name+"*: "+fmtPrice(selected.price_cents)+".");
+      return reply("Posso ajudar com informações sobre *"+selected.name+"*. O que você gostaria de saber?");
     }
     if(selected) return reply(examOverview(selected)+"\nSe desejar, posso buscar *horários preliminares* para sua solicitação.");
     if(intent==="greeting") return reply(
