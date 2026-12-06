@@ -54,6 +54,11 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/cedipi_core
           CEDIPI_APPOINTMENTS_BACKEND: native
+      - name: Native patient agenda actions PostgreSQL integration test
+        run: node --test test/native-calendar-actions-postgres.test.js
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/cedipi_core
+          CEDIPI_APPOINTMENTS_BACKEND: native
       - name: Patient media intake PostgreSQL test
         run: node --test test/lara-media-postgres.test.js
         env:
