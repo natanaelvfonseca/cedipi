@@ -6,8 +6,7 @@ transacionais de disponibilidade, identificação, revisão, pagamento e aprova�
 
 ## Configuração inicial (backend)
 
-CEDIPI_AGENDA_POLICY_JSON é uma configuração JSON privada do serviço (API e
-worker devem receber a mesma versão). Nenhum prazo ou multa novo foi aprovado
+A migration 012 cria o armazenamento compartilhado em PostgreSQL para rascunho, versão aprovada e histórico de alterações. A tela Regras de Agendamento e a API /api/agenda/policies são exclusivas de administradores. A API e o worker consultam a versão vigente no mesmo banco. CEDIPI_AGENDA_POLICY_JSON fica apenas como configuração de testes sem versão aprovada; em produção a aprovação precisa existir no banco. Nenhum prazo ou multa novo foi aprovado
 pela clínica nesta entrega. Em produção, configuração ausente, não aprovada,
 inválida ou regra ausente encaminha para revisão; fora de produção, ausência
 de configuração mantém as restrições técnicas existentes para testes.
@@ -42,8 +41,7 @@ Exemplo SOMENTE FICTÍCIO para homologação, não utilizar como regra clínica:
 
 ## Próxima evolução
 
-Persistir políticas versionadas no PostgreSQL com administração autorizada,
-histórico de alterações e auditoria das decisões negadas; parametrizar regras
+Exibir o histórico administrativo na tela e registrar auditoria das decisões negadas; parametrizar regras
 por procedimento, médico, condição financeira, número de remarcações e
 exceções aprovadas. As regras atuais de pré-reserva e aprovação médica
 continuam em vigor e não foram substituídas. Não ativar produção antes de
