@@ -5,6 +5,7 @@ import {
   listProposedExamTimes, createBookingRequest, readOfficialDocument,
 } from "./cedipi-clinic-repository.js";
 import { identifyLaraIntent } from "./lara-response.js";
+import { createNativeAgendaConversation } from "./native-agenda-conversation.js";
 
 const fmtPrice = (cents) =>
   new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(cents/100);
@@ -125,10 +126,12 @@ export function createCedipiClinicalAssistant({
     createBookingRequest,readOfficialDocument,
   },
   nativeBooking = reserveNativeClinicAppointment,
+  nativeAgendaActions = {},
   nativeEnabled = process.env.CEDIPI_APPOINTMENTS_BACKEND === "native",
   now=()=>new Date(),
   modelConfigured=Boolean(readOpenAiApiKey()),
 }={}) {
+  const agendaActions = createNativeAgendaConversation({repo,parseDay,now,...nativeAgendaActions});
   // The prescription is part of the WhatsApp conversation, not a separate
   // menu/action. Never create a booking from an unverified LLM extraction:
   // resolve its names against the official CEDIPI catalog and ask the patient
@@ -204,7 +207,12 @@ export function createCedipiClinicalAssistant({
     if (intent==="human") return reply("Vou encaminhar sua conversa para a recepção da CEDIPI. Uma atendente continuará seu atendimento.","human");
     if (medical) return reply(MEDS,"medication_or_special_prep");
     if (/\b(encaixe|encaixar)\b/.test(message)) return reply("Para encaixar, preciso te encaminhar para uma atendente verificar diretamente com a agenda da clínica.","scheduling_exception");
-    if (/\b(remarcar|desmarcar|cancelar|cancelamento)\b/.test(message)) {
+    if (nativeEnabled) {
+      const actionReply = await agendaActions.answer({phone,raw,message,session,exams});
+      if(actionReply) return actionReply;
+    }
+    if (/\b(remarcar|desmarcar|cancelar|cancelamento)\b/.test(message) &&
+        !(session.state==="awaiting_confirmation" && message==="cancelar")) {
       return reply("Para remarcar ou cancelar, vou encaminhar sua solicitação à recepção, que confirmará o procedimento na agenda médica.","schedule_change");
     }
     if (/\b(comprovante|recibo|imagem recebida|documento recebido|audio recebido)\b/.test(message)) {
