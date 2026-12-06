@@ -1,3 +1,5 @@
+import {readLaraContactMemory} from "../server/lara-contact-memory.js";
+import {enqueueLaraMessage} from "../server/lara-inbox-repository.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {randomUUID} from "node:crypto";
@@ -26,6 +28,13 @@ test("media analysis PostgreSQL is idempotent, scoped to phone, never persists r
   const fromDb=await getMediaAnalysis(instance,id,phone,pool);
   assert.deepEqual(fromDb.exam_names,["Ultrassom de tireoide"]);
   assert.equal(fromDb.review_required,true);
+  await enqueueLaraMessage({instance,messageId:id,phone,remoteJid:phone+"@s.whatsapp.net",text:"Documento recebido",mediaKind:"document"},{pool});
+  const memory=await readLaraContactMemory(phone,pool);
+  assert.equal(memory.documents[0].message_id,id);
+  assert.equal(memory.documents[0].category,"medical_order");
+  assert.deepEqual(memory.documents[0].exam_names,["Ultrassom de tireoide"]);
+  assert.equal((await readLaraContactMemory("5511999999990",pool)).documents.some(d=>d.message_id===id),false);
+
   const cols=await pool.query(
    "SELECT column_name FROM information_schema.columns"
    +" WHERE table_name='lara_media_analyses'");
@@ -36,6 +45,8 @@ test("media analysis PostgreSQL is idempotent, scoped to phone, never persists r
  }finally {
   await pool.query("DELETE FROM lara_media_analyses WHERE instance_name=$1 AND message_id=$2",
    [instance,id]);
+  await pool.query("DELETE FROM lara_inbound_messages WHERE phone=$1 AND message_id=$2",[phone,id]);
+  await pool.query("DELETE FROM lara_conversation_jobs WHERE phone=$1",[phone]);
   await closeDatabasePool();
  }
 });
