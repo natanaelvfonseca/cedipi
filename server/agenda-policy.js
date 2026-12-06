@@ -1,3 +1,4 @@
+import { readAgendaPolicy } from "./agenda-policy-repository.js";
 // Business rules are server-owned, never supplied by the language model.
 // A missing/unapproved policy blocks autonomous operations in production.
 // Outside production the existing technical constraints remain in force.
@@ -33,6 +34,17 @@ export function evaluateAgendaPolicy(action,{originalStart,targetStart,now=Date.
   }
   if(rule.feeReview)return result("handoff","agenda_policy_fee_review",extra);
   return result("allow","agenda_policy_allowed",extra);
+}
+export async function requireStoredAgendaPolicy(action,context,queryable){
+  let options;
+  if(process.env.DATABASE_URL||process.env.LARA_PRODUCTION_MODE==="true"){
+    try{
+      const row=await readAgendaPolicy(queryable,Boolean(queryable?.release));
+      if(row.active) options={raw:JSON.stringify(row.active),production:true};
+      else if(process.env.LARA_PRODUCTION_MODE==="true") options={raw:"",production:true};
+    }catch{throw new AgendaPolicyError({decision:"handoff",code:"agenda_policy_unavailable"});}
+  }
+  return requireAgendaPolicy(action,context,options);
 }
 export class AgendaPolicyError extends Error{
   constructor(decision){super(decision.code);this.code=decision.code;this.status=409;this.decision=decision;}
