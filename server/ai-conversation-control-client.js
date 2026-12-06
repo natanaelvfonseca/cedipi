@@ -13,9 +13,9 @@ export class AiControlUnavailableError extends Error {
   }
 }
 
-// Keep n8n as default until Lara has been fully migrated.
+// Database is the default; legacy is available only by explicit configuration.
 export function createAiConversationControlClient({
-  mode = process.env.CEDIPI_AI_CONTROL_BACKEND ?? "n8n",
+  mode = process.env.CEDIPI_AI_CONTROL_BACKEND ?? "database",
   legacyFactory = createN8nAiControlClient,
   repository = {
     getStatus: getConversationAiEnabled,
