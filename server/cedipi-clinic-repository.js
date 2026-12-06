@@ -60,7 +60,7 @@ export async function listProposedExamTimes({ exam, date, doctorName, limit = 3 
   pool = getDatabasePool()) {
   if (!datePattern.test(date) || !exam?.duration_minutes ||
       !Array.isArray(exam.doctor_names) || !exam.doctor_names.length) return [];
-  if (process.env.CEDIPI_APPOINTMENTS_BACKEND === "native") {
+  if ((process.env.CEDIPI_APPOINTMENTS_BACKEND ?? "native") === "native") {
     await requireStoredAgendaPolicy("availability",{},pool);
     await expireNativeHolds(pool);
   }
@@ -105,7 +105,7 @@ export async function listProposedExamTimes({ exam, date, doctorName, limit = 3 
   return result.rows.map(row=>({
     doctor:row.doctor_name,start:row.starts_at.toISOString(),
     end:row.ends_at.toISOString(),
-    verified:process.env.CEDIPI_APPOINTMENTS_BACKEND === "native",
+    verified:(process.env.CEDIPI_APPOINTMENTS_BACKEND ?? "native") === "native",
   }));
 }
 
