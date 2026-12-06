@@ -18,7 +18,8 @@ export function createLaraWorker({
   enabled = process.env.LARA_OUTBOUND_ENABLED === "true",
   cutoverConfirmed = process.env.LARA_CUTOVER_CONFIRMED === "true",
   controlBackend = process.env.CEDIPI_AI_CONTROL_BACKEND ?? "database",
-  allowedPhone = process.env.LARA_TEST_MODE === "true" ? process.env.LARA_TEST_PHONE : null,
+  testMode = process.env.LARA_TEST_MODE === "true",
+  allowedPhone = testMode ? process.env.LARA_TEST_PHONE : null,
   repo = repository,
   canReply = canLaraReply,
   setEnabled = setConversationAiEnabled,
@@ -31,6 +32,7 @@ export function createLaraWorker({
   evolutionFactory = createEvolutionClient,
 } = {}) {
   async function runOnce() {
+    if (testMode && !/^55\d{10,11}$/.test(allowedPhone ?? "")) return publicStatus("configuration_error");
     if (!enabled || !cutoverConfirmed || controlBackend !== "database") {
       return publicStatus("disabled");
     }
