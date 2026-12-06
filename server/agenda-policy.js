@@ -5,9 +5,10 @@ import { readAgendaPolicy } from "./agenda-policy-repository.js";
 const actions=["availability","list","book","reschedule","cancel"];
 const modes=new Set(["allow","handoff","deny"]);
 const validHours=v=>Number.isFinite(v)&&v>=0&&v<=8760;
+export const isLiveProductionEnvironment=(env=process.env)=>env.NODE_ENV==="production"||env.LARA_PRODUCTION_MODE==="true";
 export function evaluateAgendaPolicy(action,{originalStart,targetStart,now=Date.now()}={},{
   raw=process.env.CEDIPI_AGENDA_POLICY_JSON,
-  production=process.env.LARA_PRODUCTION_MODE==="true",
+  production=isLiveProductionEnvironment(),
 }={}){
   const result=(decision,code,extra={})=>({decision,code,...extra});
   if(!actions.includes(action))return result("deny","agenda_policy_unknown_action");
@@ -37,11 +38,11 @@ export function evaluateAgendaPolicy(action,{originalStart,targetStart,now=Date.
 }
 export async function requireStoredAgendaPolicy(action,context,queryable){
   let options;
-  if(process.env.DATABASE_URL||process.env.LARA_PRODUCTION_MODE==="true"){
+  if(process.env.DATABASE_URL||isLiveProductionEnvironment()){
     try{
       const row=await readAgendaPolicy(queryable,Boolean(queryable?.release));
       if(row.active) options={raw:JSON.stringify(row.active),production:true};
-      else if(process.env.LARA_PRODUCTION_MODE==="true") options={raw:"",production:true};
+      else if(isLiveProductionEnvironment()) options={raw:"",production:true};
     }catch{throw new AgendaPolicyError({decision:"handoff",code:"agenda_policy_unavailable"});}
   }
   return requireAgendaPolicy(action,context,options);
