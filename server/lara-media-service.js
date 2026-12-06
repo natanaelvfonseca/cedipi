@@ -83,6 +83,10 @@ export function replyForMediaAnalysis(result){
       handoffReason:null,
     };
   }
+  if(result.category==="unreadable"||result.readable===false)return {
+    text:"Não consegui ler o documento com segurança. Pode enviar uma foto mais nítida, com o pedido completo, ou o PDF original?",
+    handoffReason:null,
+  };
   if(result.category==="payment_proof")return {
     text:"Recebi o comprovante. A recepção irá conferir o pagamento e "+
       "confirmar a pré-reserva. O pagamento ainda não foi validado.",
