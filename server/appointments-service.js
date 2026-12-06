@@ -1,6 +1,5 @@
 import {
   confirmAppointment,
-  confirmNativeAppointment,
   failAppointment,
   reservePendingAppointment,
   AppointmentReservationError,
@@ -43,14 +42,15 @@ function publicAppointment(appointment, externalTimes = {}) {
 export function createAppointmentsService({
   reserve = reservePendingAppointment,
   confirm = confirmAppointment,
-  confirmNative = confirmNativeAppointment,
   fail = failAppointment,
   schedule = scheduleAppointment,
+  mode = process.env.CEDIPI_APPOINTMENTS_BACKEND ?? "native",
 } = {}) {
   async function createAppointment(input) {
+    if (!["native","n8n","google"].includes(mode)) throw new AppointmentError("appointment_backend_invalid",503);
     let reservation;
     try {
-      reservation = await reserve(input);
+      reservation = await reserve(mode === "native" ? {...input,native:true} : input);
     } catch (error) {
       if (error instanceof AppointmentReservationError) {
         throw new AppointmentError(error.code, reservationErrors[error.code] ?? 409);
@@ -72,6 +72,10 @@ export function createAppointmentsService({
     }
 
     const pending = reservation.appointment;
+    if (mode === "native") {
+      if(pending.status !== "confirmed") throw new AppointmentError("appointment_confirmation_failed",500);
+      return {created:true,appointment:publicAppointment(pending)};
+    }
     let external;
     try {
       external = await schedule({
@@ -102,15 +106,13 @@ export function createAppointmentsService({
     }
 
     const useExternalTimes = external.start && external.end;
-    const confirmed = await (process.env.CEDIPI_APPOINTMENTS_BACKEND==="native"
-      ? confirmNative({appointmentId:pending.id})
-      : confirm({
+    const confirmed = await confirm({
       appointmentId: pending.id,
       googleEventId: external.googleEventId,
       googleCalendarId: external.googleCalendarId,
       startsAt: useExternalTimes ? external.start : null,
       endsAt: useExternalTimes ? external.end : null,
-    }));
+    });
     if (!confirmed) {
       throw new AppointmentError("appointment_confirmation_failed", 500);
     }
