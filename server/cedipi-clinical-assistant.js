@@ -224,16 +224,16 @@ export function createCedipiClinicalAssistant({
     const session=await repo.readLaraSession(phone);
     const current=exams.find(e=>e.code===session.exam_code);
     const asksPrice=/\b(preco|valor|quanto custa|custa|custo)\b/.test(message);
+    const medical=/(anticoagulante|aas|afin[a-z]* o sangue|warfarina|apixabana|rivaroxabana|medicamento|remedio|phosfoenema|laxante|macrogol|endometriose|preparo intestinal)/.test(message);
+    if (intent==="urgent") return reply("Se você está em situação de emergência, procure atendimento de urgência imediatamente. No Brasil, o SAMU atende pelo 192. A Lara não realiza avaliação médica.","urgent");
+    if (intent==="human") return reply("Vou encaminhar sua conversa para a recepção da CEDIPI. Uma atendente continuará seu atendimento.","human");
+    if (medical) return reply(MEDS,"medication_or_special_prep");
     if(nativeEnabled && /\b(convenio|convenios|plano de saude|unimed|bradesco saude|amil)\b/.test(message)) {
       return reply("Para conferir o atendimento pelo seu convênio, vou encaminhar você à recepção da CEDIPI.","insurance_review");
     }
     if(nativeEnabled && /\b(nota fiscal|nf e|nfse)\b/.test(message)) {
       return reply("Vou encaminhar sua solicitação de nota fiscal à recepção da CEDIPI.","invoice_review");
     }
-    const medical=/(anticoagulante|aas|afin[a-z]* o sangue|warfarina|apixabana|rivaroxabana|medicamento|remedio|phosfoenema|laxante|macrogol|endometriose|preparo intestinal)/.test(message);
-    if (intent==="urgent") return reply("Se você está em situação de emergência, procure atendimento de urgência imediatamente. No Brasil, o SAMU atende pelo 192. A Lara não realiza avaliação médica.","urgent");
-    if (intent==="human") return reply("Vou encaminhar sua conversa para a recepção da CEDIPI. Uma atendente continuará seu atendimento.","human");
-    if (medical) return reply(MEDS,"medication_or_special_prep");
     if (/\b(encaixe|encaixar)\b/.test(message)) return reply("Para encaixar, preciso te encaminhar para uma atendente verificar diretamente com a agenda da clínica.","scheduling_exception");
     if (nativeEnabled) {
       const actionReply = await agendaActions.answer({phone,raw,message,session,exams});
