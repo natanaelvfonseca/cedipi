@@ -128,7 +128,7 @@ export function createCedipiClinicalAssistant({
   },
   nativeBooking = reserveNativeClinicAppointment,
   nativeAgendaActions = {},
-  nativeEnabled = process.env.CEDIPI_APPOINTMENTS_BACKEND === "native",
+  nativeEnabled = (process.env.CEDIPI_APPOINTMENTS_BACKEND ?? "native") === "native",
   now=()=>new Date(),
   modelConfigured=Boolean(readOpenAiApiKey()),
 }={}) {
