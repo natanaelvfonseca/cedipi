@@ -3,7 +3,7 @@ name: CEDIPI validation
 on:
   pull_request:
   push:
-    branches: [main, feat/cedipi-native-ai-control]
+    branches: [main, test]
   workflow_dispatch:
 
 jobs:
@@ -54,10 +54,25 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/cedipi_core
           CEDIPI_APPOINTMENTS_BACKEND: native
+      - name: Native patient agenda actions PostgreSQL integration test
+        run: node --test test/native-calendar-actions-postgres.test.js
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/cedipi_core
+          CEDIPI_APPOINTMENTS_BACKEND: native
       - name: Patient media intake PostgreSQL test
         run: node --test test/lara-media-postgres.test.js
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/cedipi_core
+      - name: Native staff panel PostgreSQL booking test
+        run: node --test test/native-panel-postgres.test.js
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/cedipi_core
+          CEDIPI_PANEL_TEST_DB: isolated
+      - name: Agenda policy draft approval and audit PostgreSQL test
+        run: node --test test/agenda-policy-postgres.test.js
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/cedipi_core
+          CEDIPI_POLICY_TEST_DB: isolated
       - name: Prepare isolated Docker homologation configuration
         run: |
           printf '%s\n' \

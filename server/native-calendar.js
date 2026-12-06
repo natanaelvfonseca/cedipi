@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { getDatabasePool } from "./database.js";
+import { requireStoredAgendaPolicy } from "./agenda-policy.js";
 
 const zone = "America/Sao_Paulo";
 const validPhone = /^55\d{10,11}$/;
@@ -82,6 +83,7 @@ export async function reserveNativeClinicAppointment({
        time.start_time.getTime() > Date.now()+45*86400000) {
       throw new NativeCalendarError("time_out_of_range",422);
     }
+    const policy=await requireStoredAgendaPolicy("book",{targetStart:new Date(time.start_time).toISOString()},client);
     const schedule=await client.query(
       "SELECT 1 FROM doctor_weekly_schedules s WHERE s.doctor_id=$1 AND s.active"
       + " AND s.weekday=EXTRACT(ISODOW FROM $2::date)"
@@ -139,7 +141,7 @@ export async function reserveNativeClinicAppointment({
     await client.query(
       "INSERT INTO cedipi_appointment_events(appointment_id,event_type,actor,details)"
       + " VALUES($1,$2,'lara',$3::jsonb);",
-      [ap.rows[0].id,"created",JSON.stringify({status,exam:official.code})],
+      [ap.rows[0].id,"created",JSON.stringify({status,exam:official.code,policyVersion:policy.version??null})],
     );
     await client.query("COMMIT;");
     return {

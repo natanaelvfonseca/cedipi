@@ -1,3 +1,4 @@
+import {readLaraContactMemory} from "../server/lara-contact-memory.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { getDatabasePool, closeDatabasePool } from "../server/database.js";
@@ -59,6 +60,17 @@ test("native Lara queue performs idempotent ingest and safe delivery on PostgreS
     assert.deepEqual(counts.rows, [{ status:"sent", outbound_id:"wa-123" }]);
     const history = await pool.query("SELECT role,content FROM lara_history WHERE phone=$1 ORDER BY id;",[phone]);
     assert.deepEqual(history.rows.map((row) => row.role), ["user","assistant"]);
+    const memory=await readLaraContactMemory(phone,pool);
+    assert.equal(memory.phone,phone);
+    assert.equal(memory.history.total,2);
+    assert.equal(memory.current,null);
+    assert.deepEqual(memory.appointments,[]);
+    assert.deepEqual(memory.requests,[]);
+    assert.deepEqual(memory.documents,[]);
+    const other=await readLaraContactMemory("5511999999988",pool);
+    assert.equal(other.history.total,0);
+    assert.deepEqual(other.documents,[]);
+
 
     await createLaraHandoff(phone, "scheduling",pool);
     await createLaraHandoff(phone, "human",pool);

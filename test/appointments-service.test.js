@@ -54,6 +54,7 @@ test("cria pending antes do n8n, confirma e persiste identificadores Google", as
   let pendingCreated = false;
   let confirmation;
   const service = createAppointmentsService({
+    mode: "n8n",
     reserve: async () => { pendingCreated = true; return createdReservation(); },
     schedule: async (payload) => {
       assert.equal(pendingCreated, true);
@@ -104,6 +105,7 @@ for (const [repositoryCode, expectedStatus] of [
 ]) {
   test(`mapeia ${repositoryCode}`, async () => {
     const service = createAppointmentsService({
+    mode: "n8n",
       reserve: async () => { throw new AppointmentReservationError(repositoryCode); },
     });
     await assert.rejects(service.createAppointment(request), (error) => {
@@ -118,6 +120,7 @@ for (const [repositoryCode, expectedStatus] of [
 test("recusa slot já ocupado localmente sem chamar n8n", async () => {
   let n8nCalls = 0;
   const service = createAppointmentsService({
+    mode: "n8n",
     reserve: async () => ({ outcome: "occupied" }),
     schedule: async () => { n8nCalls += 1; },
   });
@@ -132,6 +135,7 @@ for (const status of ["ocupado", "erro"]) {
   test(`marca failed quando n8n retorna ${status}`, async () => {
     const failures = [];
     const service = createAppointmentsService({
+    mode: "n8n",
       reserve: async () => createdReservation(),
       schedule: async () => ({ status }),
       confirm: async () => assert.fail("não deve confirmar"),
@@ -148,6 +152,7 @@ for (const status of ["ocupado", "erro"]) {
 test("falha do client n8n deixa appointment como failed", async () => {
   const failures = [];
   const service = createAppointmentsService({
+    mode: "n8n",
     reserve: async () => createdReservation(),
     schedule: async () => { throw new N8nAgendaError("secret", { code: "n8n_timeout", status: 504 }); },
     fail: async (...values) => failures.push(values),
@@ -159,6 +164,7 @@ test("falha do client n8n deixa appointment como failed", async () => {
 test("repetição confirmada é idempotente e não chama n8n", async () => {
   let n8nCalls = 0;
   const service = createAppointmentsService({
+    mode: "n8n",
     reserve: async () => ({
       outcome: "idempotent",
       appointment: { ...pending, status: "confirmed" },
@@ -177,6 +183,7 @@ test("duas tentativas concorrentes no slot fazem somente uma chamada n8n", async
   let releaseN8n;
   const n8nGate = new Promise((resolve) => { releaseN8n = resolve; });
   const service = createAppointmentsService({
+    mode: "n8n",
     reserve: async () => {
       if (reserved) return { outcome: "in_progress", appointment: pending };
       reserved = true;
@@ -192,4 +199,20 @@ test("duas tentativas concorrentes no slot fazem somente uma chamada n8n", async
   releaseN8n();
   await first;
   assert.equal(n8nCalls, 1);
+});
+
+test("native booking confirms via PostgreSQL with no external scheduler",async()=>{
+  const service=createAppointmentsService({
+    mode:"native",
+    reserve:async input=>{assert.equal(input.native,true);return {...createdReservation(),appointment:{...pending,status:"confirmed"}};},
+    schedule:async()=>assert.fail("external scheduler must not run"),
+    confirm:async()=>assert.fail("external confirmation must not run"),
+  });
+  const result=await service.createAppointment(request);
+  assert.equal(result.appointment.status,"confirmed");
+  assert.equal(result.created,true);
+});
+test("invalid backend does not create pending reservations or call a third party",async()=>{
+  const service=createAppointmentsService({mode:"invalid",reserve:async()=>assert.fail("must not reserve")});
+  await assert.rejects(service.createAppointment(request),e=>e.code==="appointment_backend_invalid");
 });

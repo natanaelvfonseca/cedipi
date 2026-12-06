@@ -15,6 +15,8 @@ export function createLaraWebhookHandler({
   secret = readLaraWebhookSecret(),
   activateAfter = Number(process.env.LARA_CUTOVER_UNIX_SECONDS || 0),
   expectedInstance = process.env.EVOLUTION_INSTANCE_NAME ?? "Cedipi",
+  testMode = process.env.LARA_TEST_MODE === "true",
+  allowedPhone = testMode ? process.env.LARA_TEST_PHONE : null,
   enqueue = enqueueLaraMessage,
 } = {}) {
   return async function laraWebhook(request, response) {
@@ -26,13 +28,17 @@ export function createLaraWebhookHandler({
       response.status(401).json({ ok: false, error: "unauthorized" });
       return;
     }
+    if (testMode && !/^55\d{10,11}$/.test(allowedPhone ?? "")) {
+      response.status(503).json({ok:false,error:"test_phone_required"});
+      return;
+    }
     const timestamp = Number(request.body?.data?.messageTimestamp);
     if (activateAfter > 0 && (!Number.isFinite(timestamp) || timestamp < activateAfter)) {
       response.status(202).json({ ok: true, ignored: true });
       return;
     }
     const event = normalizeEvolutionMessage(request.body, expectedInstance);
-    if (!event) {
+    if (!event || (allowedPhone && event.phone !== allowedPhone)) {
       response.status(202).json({ ok: true, ignored: true });
       return;
     }

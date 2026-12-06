@@ -1,3 +1,4 @@
+import {readLaraContactMemory} from "../server/lara-contact-memory.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { randomUUID } from "node:crypto";
@@ -74,6 +75,12 @@ test("Native CEDIPI calendar: concurrent overlaps, medical/payment gates, expira
     ids.push(paid.appointmentId);
     assert.equal(paid.status,"awaiting_payment_proof");
     assert.equal(paid.depositCents,9000);
+    const memory=await readLaraContactMemory(phone2,pool);
+    const paidRecord=memory.appointments.find(a=>a.id===paid.appointmentId);
+    assert.equal(paidRecord.patient_name,"Teste CEDIPI");
+    assert.equal(paidRecord.booking_status,"awaiting_payment_proof");
+    assert.equal((await readLaraContactMemory(phone3,pool)).appointments.some(a=>a.id===paid.appointmentId),false);
+
     await assert.rejects(
       applyNativeBookingAction({id:paid.id,action:"approve_medical"}),
       e=>e.code==="approval_not_applicable");

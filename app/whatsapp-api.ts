@@ -165,3 +165,18 @@ export async function patchConversationAiControl(
   if (typeof payload.enabled !== "boolean") throw new WhatsAppInboxApiError();
   return payload.enabled;
 }
+
+export type LaraContactMemory = {
+ phone:string;
+ current:null|{state:string;patient_name:string|null;exam_name:string|null;selected_day:string|null;selected_start:string|null;selected_doctor_name:string|null;updated_at:string};
+ appointments:Array<{id:string;patient_name:string;exam_name:string;starts_at:string;status:string;doctor:string;booking_status:string|null}>;
+ requests:Array<{id:string;patient_name:string;exam_name:string;preferred_date:string;preferred_start:string;doctor_name:string;status:string}>;
+ documents:Array<{message_id:string;media_kind:string;received_at:string;remote_jid:string;status:string|null;category:string|null;readable:boolean|null;exam_names:string[]|null}>;
+ history:{total:number;last_at:string|null};
+};
+export async function getLaraContactMemory(conversationId:string,signal?:AbortSignal,fetchImpl:typeof fetch=apiFetch){
+ const result=await requestJson<{ok:true;memory:LaraContactMemory}>(
+  `/api/whatsapp/conversations/${encodeURIComponent(conversationId)}/memory`,{signal},fetchImpl);
+ if(!result.memory||!Array.isArray(result.memory.appointments)||!Array.isArray(result.memory.documents)||!Array.isArray(result.memory.requests))throw new WhatsAppInboxApiError();
+ return result.memory;
+}

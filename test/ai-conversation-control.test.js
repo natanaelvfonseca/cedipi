@@ -56,7 +56,7 @@ test("Lara gate respects global and per-contact controls and fails closed", asyn
   await assert.rejects(canLaraReply(phone, pool));
 });
 
-test("legacy n8n remains default with no database calls", async () => {
+test("explicit legacy n8n remains available with no database calls", async () => {
   const legacy = { getStatus: async () => false };
   const client = createAiConversationControlClient({
     mode: "n8n",

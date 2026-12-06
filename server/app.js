@@ -1,6 +1,8 @@
+import {createGetLaraContactMemoryHandler} from "./lara-contact-memory.js";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
+import { createGetAgendaPolicyHandler, createPutAgendaPolicyHandler } from "./agenda-policy-handlers.js";
 import { createDatabaseHealthHandler } from "./database-health.js";
 import { createLaraOperationsHandler } from "./lara-operations-handlers.js";
 import { createLaraWebhookHandler } from "./lara-webhook.js";
@@ -107,6 +109,8 @@ export function createApp({
   app.post("/api/users", requireAdmin, users.create);
   app.patch("/api/users/:userId", requireAdmin, users.update);
   app.post("/api/users/:userId/reset-password", requireAdmin, users.resetPassword);
+  app.get("/api/agenda/policies", requireAdmin, createGetAgendaPolicyHandler());
+  app.put("/api/agenda/policies", requireAdmin, createPutAgendaPolicyHandler());
   app.get("/api/lara/readiness", requireAdmin, createLaraReadinessHandler());
   app.get("/api/lara/operations", requireAdmin, createLaraOperationsHandler());
   app.get("/api/lara/catalog", requireAdmin, createListOfficialCatalogHandler());
@@ -124,6 +128,7 @@ export function createApp({
   app.post("/api/whatsapp/instance/connect", createConnectWhatsAppHandler());
   app.post("/api/whatsapp/instance/disconnect", createDisconnectWhatsAppHandler());
   app.get("/api/whatsapp/conversations", createListWhatsAppConversationsHandler());
+  app.get("/api/whatsapp/conversations/:conversationId/memory", createGetLaraContactMemoryHandler());
   app.get("/api/whatsapp/conversations/:conversationId/messages", createListWhatsAppMessagesHandler());
   app.get("/api/whatsapp/conversations/:conversationId/messages/:messageId/media", createGetWhatsAppMessageMediaHandler());
   app.get("/api/whatsapp/conversations/:conversationId/messages/:messageId/analysis",
@@ -134,8 +139,9 @@ export function createApp({
   app.get("/api/doctors", createListDoctorsHandler());
   app.get("/api/scheduling/availability", createListAvailabilityHandler(availabilityReader));
   app.get("/api/scheduling/live-availability",
-    process.env.CEDIPI_APPOINTMENTS_BACKEND==="native"
-      ?createNativeLiveAvailabilityHandler():createLiveAvailabilityHandler());
+    (process.env.CEDIPI_APPOINTMENTS_BACKEND??"native")==="native"
+      ?createNativeLiveAvailabilityHandler():process.env.CEDIPI_APPOINTMENTS_BACKEND==="n8n"
+        ?createLiveAvailabilityHandler():(_req,res)=>res.status(503).json({ok:false,error:"availability_backend_unavailable"}));
   app.get("/api/scheduling/blocks", createListScheduleBlocksHandler());
   app.post("/api/scheduling/blocks", createPostScheduleBlocksHandler());
   app.delete("/api/scheduling/blocks", createDeleteScheduleBlocksHandler());

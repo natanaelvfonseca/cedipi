@@ -100,6 +100,24 @@ try {
   assert.deepEqual(history.rows.map((item)=>item.role),["user","user","assistant"]);
   console.log("PASS batching and history");
 
+  const voicePhone=phone(5),voiceId="mock-audio-1";
+  const voiceResponse=await fetch(base,{
+    method:"POST",headers:{"content-type":"application/json","x-cedipi-webhook-secret":headerSecret},
+    body:JSON.stringify({instance:"Cedipi",event:"messages.upsert",data:{
+      key:{id:voiceId,fromMe:false,remoteJid:voicePhone+"@s.whatsapp.net"},
+      message:{audioMessage:{mimetype:"audio/ogg; codecs=opus",ptt:true}},
+    }}),
+  });
+  assert.equal(voiceResponse.status,202);
+  await until(async()=> (await statusForMessage(voiceId))?.status==="sent");
+  const voiceStatus=await mockStatus();
+  assert.equal(voiceStatus.audioCalls,1);
+  assert.match(voiceStatus.outbound.find(m=>m.phone===voicePhone)?.text??"",/Rua Simulação/);
+  const voiceHistory=await client.query("SELECT content FROM lara_history WHERE phone=$1 AND role='user'",[voicePhone]);
+  assert.equal(voiceHistory.rows[0]?.content,"Onde fica a clínica?");
+  console.log("PASS native audio webhook, transcription, conversation and history");
+
+
   const handoffPhone=phone(3);
   const h1=testRun+"-handoff";
   await event(handoffPhone,h1,"Quero agendar um exame");

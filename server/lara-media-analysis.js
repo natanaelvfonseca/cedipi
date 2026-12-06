@@ -44,13 +44,16 @@ export function parseMediaResult(text){
   if(!parsed||typeof parsed!=="object"||!categories.has(parsed.category)||
     typeof parsed.summary!=="string"||typeof parsed.readable!=="boolean"||
     !Array.isArray(parsed.examNames))throw new LaraMediaError("media_invalid_ai_response",502);
+  const cleanedNames=parsed.examNames.filter(v=>typeof v==="string")
+    .map(v=>redactMediaText(v.trim()))
+    .filter(v=>v.length>2&&v.length<=160&&!v.includes("oculto"));
+  const examNames=[...new Set(cleanedNames)];
+  const completeOrder=parsed.category!=="medical_order" ||
+    (cleanedNames.length===parsed.examNames.length && examNames.length>0 && examNames.length<=24);
   return {
-    category:parsed.category,readable:parsed.readable,
+    category:parsed.category,readable:parsed.readable&&completeOrder,
     summary:redactMediaText(parsed.summary).slice(0,900).trim(),
-    examNames:[...new Set(parsed.examNames.filter(v=>typeof v==="string")
-      .map(v=>redactMediaText(v.trim()))
-      .filter(v=>v.length>2&&v.length<=160
-        && !v.includes("oculto")))].slice(0,6),
+    examNames:examNames.slice(0,24),
     reviewRequired:true,
   };
 }
@@ -71,8 +74,10 @@ export function buildMediaRequest({buffer,contentType,fileName}){
       "Nao afirme que um documento e valido, que foi assinado por medico ou que um Pix foi pago.",
       "Classifique estritamente: medical_order (pedido de exame), payment_proof (comprovante),",
       "other_document (outro documento/imagem), unreadable (ilegivel ou nao identificavel).",
+      "Diferencie pedido medico de laudo, resultado, receita, atestado e comprovante. Laudos e resultados sao other_document, mesmo que contenham nomes de exames.",
       "Se medical_order: examNames devem conter apenas NOMES de exames solicitados",
-      "que estejam legiveis. Nao invente nem normalize nomes incertos.",
+      "que estejam legiveis. Preserve qualificadores como Doppler, lateralidade, trimestre e tipo de biopsia. Nao invente nem normalize nomes incertos.",
+      "Se parte essencial do pedido estiver cortada, desfocada ou ambigua, use readable:false. Nao infira o que falta.",
       "Nao extraia CPF, RG, numero de cartao, chave Pix, dados bancarios, nomes de pacientes,",
       "enderecos pessoais, dados de diagnostico ou historico clinico.",
       "summary: descricao administrativa curta, sem informacao pessoal sensivel.",

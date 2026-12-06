@@ -29,7 +29,7 @@ export function createLaraReadinessHandler(overview = listClinicCatalogOverview)
     try {
       const summary=await overview();
       const openaiConfigured=Boolean(readOpenAiApiKey());
-      const nativeCalendarConfigured=process.env.CEDIPI_APPOINTMENTS_BACKEND==="native";
+      const nativeCalendarConfigured=(process.env.CEDIPI_APPOINTMENTS_BACKEND??"native")==="native";
       const officialCount=summary.exams.length;
       res.status(200).json({ok:true,readiness:{
         officialDocuments:summary.documents.length,
@@ -37,11 +37,11 @@ export function createLaraReadinessHandler(overview = listClinicCatalogOverview)
         schedulesConfigured:summary.doctors.filter(x=>x.active).length,
         openaiConfigured,googleCalendarConfigured:false,
         nativeCalendarConfigured,
-        bookingAutoConfirmationAvailable:nativeCalendarConfigured,
+        bookingAutoConfirmationAvailable:nativeCalendarConfigured && process.env.CEDIPI_NATIVE_CALENDAR_VERIFIED==="true",
         whatsappTestMode:process.env.LARA_TEST_MODE==="true",
         nativeCutover:process.env.LARA_OUTBOUND_ENABLED==="true"
           &&process.env.LARA_CUTOVER_CONFIRMED==="true"
-          &&process.env.CEDIPI_AI_CONTROL_BACKEND==="database",
+          &&(process.env.CEDIPI_AI_CONTROL_BACKEND??"database")==="database",
         status:officialCount===47?"catalog_loaded":"catalog_incomplete",
       }});
     } catch {

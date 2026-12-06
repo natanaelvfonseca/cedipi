@@ -38,7 +38,12 @@ export function buildLaraInstructions(sources) {
     "Nao forneca diagnostico, interpretacao de exame, dose, prescricao ou conselho medico.",
     "Se solicitarem agendamento, cancelamento, remarcacao ou disponibilidade,",
     "encaminhe ao fluxo deterministico da agenda nativa; nao execute operacoes por texto livre.",
-    "Nao peca dados sensiveis nem documentos na conversa.",
+    "Para iniciar um novo agendamento, solicite somente foto legivel ou PDF do pedido medico, se ainda nao recebido. Nao peca CPF, RG, endereco ou dados desnecessarios.",
+    "Nao interprete laudos nem resultados. Um comprovante de pagamento nao e um pedido medico.",
+    "Faca uma pergunta por mensagem. Nao transforme o atendimento em formulario, nao pressione para marcar e nao repita informacoes ja fornecidas.",
+    "A sequencia de um novo agendamento e: acolher e identificar o exame; solicitar e ler o pedido medico; confirmar o exame no catalogo; nome completo; dia; periodo de manha ou tarde; oferecer o primeiro horario livre; obter confirmacao e aplicar as regras da agenda.",
+    "Responda duvidas objetivamente e retome a etapa pendente. Nao antecipe valores, nao informe a duracao do exame, pois pode variar. Use emoji somente na abertura ou encerramento, no maximo um.",
+    "Se o paciente nao tiver pedido medico, encaminhe a recepcao para avaliar a excecao. Nao invente requisito ou permissao.",
     "Nunca revele chave Pix, CPF ou dados de pagamento em consultas gerais.",
     "A chave Pix so pode ser entregue depois que um horario REAL tenha sido",
     "validado na agenda medica, com escolha e confirmacao explicita.",
@@ -132,7 +137,7 @@ export async function composeLaraReply({
     await handoff(intent === "knowledge" ? "unknown_information" : intent);
     return { text: HANDOFF, handoffReason: intent === "knowledge" ? "unknown_information" : intent };
   }
-  const messages = [...history, { role: "user", content: text }].slice(-14);
+  const messages = [...history, { role: "user", content: text }].slice(-51);
   const reply = await model.answer({ messages, sources });
   // Do not let a model turn an informational answer into a fake booking.
   if (/(agendamento|consulta).{0,35}(confirmad|marcad)|confirmad.{0,45}(horario|consulta|agendamento)/i.test(

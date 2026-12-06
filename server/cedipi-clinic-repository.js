@@ -1,3 +1,4 @@
+import { requireStoredAgendaPolicy } from "./agenda-policy.js";
 import { getDatabasePool } from "./database.js";
 import { expireNativeHolds } from "./native-calendar.js";
 
@@ -26,7 +27,7 @@ export async function listClinicCatalogOverview(pool = getDatabasePool()) {
 export async function readLaraSession(phone, pool = getDatabasePool()) {
   const { rows } = await pool.query(
     "SELECT phone,state,exam_code,selected_day,selected_start,"
-    + "selected_doctor_name,offered_options,patient_name,updated_at"
+    + "selected_doctor_name,offered_options,patient_name,medical_order_codes,updated_at"
     + " FROM lara_conversation_state WHERE phone=$1;", [phone],
   );
   const state = rows[0];
@@ -41,25 +42,27 @@ export async function saveLaraSession(phone, changes, pool = getDatabasePool()) 
   const result = await pool.query(
     "INSERT INTO lara_conversation_state "
     + "(phone,state,exam_code,selected_day,selected_start,selected_doctor_name,"
-    + " offered_options,patient_name) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8)"
+    + " offered_options,patient_name,medical_order_codes) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8,COALESCE($9::text[],ARRAY[]::text[]))"
     + " ON CONFLICT(phone) DO UPDATE SET state=EXCLUDED.state,"
     + " exam_code=EXCLUDED.exam_code,selected_day=EXCLUDED.selected_day,"
     + " selected_start=EXCLUDED.selected_start,"
     + " selected_doctor_name=EXCLUDED.selected_doctor_name,"
     + " offered_options=EXCLUDED.offered_options,patient_name=EXCLUDED.patient_name,"
+    + " medical_order_codes=CASE WHEN EXCLUDED.state=\x27idle\x27 THEN ARRAY[]::text[] WHEN $9::text[] IS NOT NULL THEN $9::text[] ELSE lara_conversation_state.medical_order_codes END,"
     + " updated_at=NOW() RETURNING state;",
     [phone,changes.state ?? "idle",changes.exam_code ?? null,changes.selected_day ?? null,
       changes.selected_start ?? null,changes.selected_doctor_name ?? null,
-      JSON.stringify(changes.offered_options ?? null),changes.patient_name ?? null],
+      JSON.stringify(changes.offered_options ?? null),changes.patient_name ?? null,changes.medical_order_codes??null],
   );
   return result.rows[0];
 }
 
-export async function listProposedExamTimes({ exam, date, doctorName, limit = 3 },
+export async function listProposedExamTimes({ exam, date, doctorName, period = "any", limit = 3 },
   pool = getDatabasePool()) {
   if (!datePattern.test(date) || !exam?.duration_minutes ||
       !Array.isArray(exam.doctor_names) || !exam.doctor_names.length) return [];
-  if (process.env.CEDIPI_APPOINTMENTS_BACKEND === "native") {
+  if ((process.env.CEDIPI_APPOINTMENTS_BACKEND ?? "native") === "native") {
+    await requireStoredAgendaPolicy("availability",{},pool);
     await expireNativeHolds(pool);
   }
   // Read the one authoritative internal CEDIPI calendar.
@@ -96,14 +99,15 @@ export async function listProposedExamTimes({ exam, date, doctorName, limit = 3 
     "     'awaiting_payment_proof','confirmed')",
     "   AND r.preferred_start<p.ends_at",
     "   AND r.preferred_start+make_interval(mins=>e.duration_minutes)>p.starts_at)",
+    " AND ($7::text = 'any' OR ($7::text = 'morning' AND (p.starts_at AT TIME ZONE $4)::time < TIME '12:00') OR ($7::text = 'afternoon' AND (p.starts_at AT TIME ZONE $4)::time >= TIME '12:00'))",
     " ORDER BY p.starts_at,p.doctor_name LIMIT $6::int;"
   ].join(" ");
   const result=await pool.query(sql,[date,exam.doctor_names,exam.duration_minutes,
-    timezone,doctorName??null,Math.min(5,Math.max(1,limit))]);
+    timezone,doctorName??null,Math.min(5,Math.max(1,limit)),period]);
   return result.rows.map(row=>({
     doctor:row.doctor_name,start:row.starts_at.toISOString(),
     end:row.ends_at.toISOString(),
-    verified:process.env.CEDIPI_APPOINTMENTS_BACKEND === "native",
+    verified:(process.env.CEDIPI_APPOINTMENTS_BACKEND ?? "native") === "native",
   }));
 }
 

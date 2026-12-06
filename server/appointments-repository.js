@@ -33,6 +33,7 @@ export async function reservePendingAppointment({
   slotId,
   patient,
   exam,
+  native = false,
 }, pool = getDatabasePool()) {
   const client = await pool.connect();
   try {
@@ -85,9 +86,10 @@ export async function reservePendingAppointment({
     const blockResult = await client.query(
       `SELECT id
        FROM doctor_schedule_blocks
-       WHERE availability_id = $1 AND removed_at IS NULL
+       WHERE removed_at IS NULL AND (availability_id = $1 OR
+         ($2::boolean AND doctor_id = $3 AND starts_at < $5 AND ends_at > $4))
        LIMIT 1;`,
-      [slotId],
+      [slotId, native, doctorId, slot.starts_at, slot.ends_at],
     );
     if (blockResult.rows[0]) {
       throw new AppointmentReservationError("slot_blocked");
@@ -113,7 +115,7 @@ export async function reservePendingAppointment({
           AND (
             appointments.availability_id = $2
             OR (
-              appointments.availability_id IS NULL
+              ($6::boolean OR appointments.availability_id IS NULL)
               AND appointments.doctor_id = $3
               AND appointments.starts_at < $5
               AND appointments.ends_at > $4
@@ -122,7 +124,7 @@ export async function reservePendingAppointment({
         ORDER BY appointments.created_at
         LIMIT 1;
       `,
-      [activeStatuses, slotId, doctorId, slot.starts_at, slot.ends_at],
+      [activeStatuses, slotId, doctorId, slot.starts_at, slot.ends_at, native],
     );
     const occupied = occupiedResult.rows[0];
     if (occupied) {
@@ -166,7 +168,7 @@ export async function reservePendingAppointment({
           status,
           source
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending', 'panel')
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'panel')
         RETURNING id, status, exam_name, starts_at, ends_at;
       `,
       [
@@ -177,9 +179,11 @@ export async function reservePendingAppointment({
         exam ?? null,
         slot.starts_at,
         slot.ends_at,
+        native ? "confirmed" : "pending",
       ],
     );
 
+    if(native) await client.query("INSERT INTO cedipi_appointment_events(appointment_id,event_type,actor,details) VALUES($1,'created','panel',$2::jsonb)",[appointmentResult.rows[0].id,JSON.stringify({status:"confirmed",backend:"native"})]);
     await client.query("COMMIT;");
     return {
       outcome: "created",
@@ -201,8 +205,8 @@ export async function reservePendingAppointment({
   } catch (error) {
     await client.query("ROLLBACK;").catch(() => {});
     if (
-      error?.code === "23505"
-      && error?.constraint === "appointments_active_availability_unique_idx"
+      (error?.code === "23505"
+      && error?.constraint === "appointments_active_availability_unique_idx") || error?.code === "23P01"
     ) {
       return { outcome: "occupied" };
     }
