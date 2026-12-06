@@ -131,6 +131,7 @@ export function createCedipiClinicalAssistant({
   nativeEnabled = (process.env.CEDIPI_APPOINTMENTS_BACKEND ?? "native") === "native",
   now=()=>new Date(),
   modelConfigured=Boolean(readOpenAiApiKey()),
+  requireMedicalOrder = nativeEnabled && process.env.LARA_REQUIRE_MEDICAL_ORDER !== "false",
 }={}) {
   const agendaActions = createNativeAgendaConversation({repo,parseDay,now,
     classifyIntent:modelConfigured?createAgendaIntentClassifier({apiKey:readOpenAiApiKey()}):undefined,
@@ -140,10 +141,11 @@ export function createCedipiClinicalAssistant({
   // resolve its names against the official CEDIPI catalog and ask the patient
   // for a date, or to choose between multiple exams. Booking remains atomic
   // and requires explicit patient confirmation in answer().
-  async function handleMedicalOrder({phone,examNames}) {
+  async function handleMedicalOrder({phone,examNames,requestedText=""}) {
     const official=await repo.listOfficialExams();
     const choices=[];
     const unresolved=[];
+    const ambiguous=[];
     for(const name of examNames.slice(0,8)) {
       if(typeof name!=="string"||name.length>160)continue;
       const exact=official.filter(e=>clean(e.name)===clean(name));
@@ -152,6 +154,7 @@ export function createCedipiClinicalAssistant({
         const exam=candidates[0];
         if(!choices.some(ch=>ch.code===exam.code))choices.push(exam);
       } else if(candidates.length>1) {
+        ambiguous.push(name);
         // Do not silently choose Doppler, gestational subtype, biopsies, etc.
         for(const e of candidates.slice(0,4)) {
           if(!choices.some(ch=>ch.code===e.code))choices.push(e);
@@ -161,12 +164,15 @@ export function createCedipiClinicalAssistant({
       }
     }
     if(choices.length===0) {
-      await repo.saveLaraSession(phone,{state:"awaiting_exam"});
+      await repo.saveLaraSession(phone,{state:"awaiting_exam",medical_order_codes:[]});
       return reply("Recebi seu pedido médico, mas não consegui relacionar o exame "
-        +"com segurança ao catálogo da CEDIPI. Qual é o nome do exame que "
-        +"você deseja agendar? A recepção poderá conferir o documento original.");
+        +"com segurança ao catálogo da CEDIPI. A recepção poderá conferir o documento original.", "exam_needs_review");
     }
-    if(choices.length===1 && unresolved.length===0) {
+    if(unresolved.length||ambiguous.length) {
+      await repo.saveLaraSession(phone,{state:"awaiting_exam",medical_order_codes:[]});
+      return reply("Recebi seu pedido médico. Alguns procedimentos precisam ser conferidos para evitar marcar um exame diferente do solicitado. Vou encaminhar à recepção.","exam_needs_review");
+    }
+    if(choices.length===1) {
       const selected=choices[0];
       if(selected.add_on_only||!Number.isInteger(selected.duration_minutes)) {
         return reply("Identifiquei *"+selected.name+"* no pedido, mas esse "
@@ -175,22 +181,24 @@ export function createCedipiClinicalAssistant({
       }
       await repo.saveLaraSession(phone,{
         state:"awaiting_date",exam_code:selected.code,
+        medical_order_codes:[selected.code],
         source:"medical_order",
       });
       return reply("Recebi seu pedido médico e identifiquei *"+selected.name+"*. "
-        +"Na CEDIPI, o valor é "+fmtPrice(selected.price_cents)+"."
+        +""
         +(selected.medical_approval?" A confirmação exige aprovação médica.":"")
-        +" Vamos agendar: *qual data você prefere?* "
+        +" Para agendar, *qual data você prefere?* "
         +"Pode responder 'amanhã' ou DD/MM/AAAA.");
     }
     const options=choices.slice(0,6);
     await repo.saveLaraSession(phone,{
       state:"awaiting_exam",
       offered_options:options.map(e=>({code:e.code})),
+      medical_order_codes:options.map(e=>e.code),
       source:"medical_order",
     });
     const lines=options.map((e,i)=>
-      (i+1)+". "+e.name+" — "+fmtPrice(e.price_cents)).join("\n");
+      (i+1)+". "+e.name).join("\n");
     return reply("Recebi seu pedido médico e identifiquei estes exames no "
       +"catálogo CEDIPI:\n"+lines+"\n"
       +"*Qual deles deseja agendar primeiro?* Responda com o número. "
@@ -227,6 +235,10 @@ export function createCedipiClinicalAssistant({
     }
     if (session.state==="awaiting_confirmation" && current) {
       if (/^(sim|confirmo|pode|isso|ok|confirmar)$/.test(message)) {
+        if(requireMedicalOrder && !session.medical_order_codes?.includes(current.code)) {
+          await repo.saveLaraSession(phone,{state:"awaiting_medical_order",exam_code:current.code,medical_order_codes:[]});
+          return reply("Antes de confirmar, envie uma foto legível ou PDF do pedido médico do exame, por favor.");
+        }
         if (!session.selected_start || !session.selected_doctor_name ||
             !session.patient_name || !session.selected_day) {
           await repo.saveLaraSession(phone,{state:"idle"});
@@ -308,6 +320,11 @@ export function createCedipiClinicalAssistant({
         :"Posso enviar esta solicitação à recepção para conferência? Responda *sim* ou *não*.");
     }
 
+    if (session.state==="awaiting_medical_order" && requireMedicalOrder) {
+      if (/^(nao|desistir|cancelar)$/.test(message)) {await repo.saveLaraSession(phone,{state:"idle",medical_order_codes:[]});return reply("Tudo bem. Nenhum agendamento foi realizado.");}
+      if (/\b(nao tenho|sem pedido|nao consigo enviar)\b/.test(message)) return reply("Vou encaminhar à recepção para conferir como podemos prosseguir sem o pedido médico.","medical_order_review");
+      return reply("Pode me enviar uma foto legível ou PDF do pedido médico? Assim consigo identificar o exame solicitado.");
+    }
     if (session.state==="awaiting_name" && current) {
       const name=raw.trim().replace(/\s+/g," ");
       if (!/^[\p{L} .'-]{3,110}$/u.test(name) || name.split(" ").length<2) {
@@ -354,6 +371,10 @@ export function createCedipiClinicalAssistant({
       const examCode=session.offered_options[Number(message)-1]?.code;
       const found=exams.find(e=>e.code===examCode);
       if(found) {
+        if(requireMedicalOrder && !session.medical_order_codes?.includes(found.code)) {
+          await repo.saveLaraSession(phone,{state:"awaiting_medical_order",exam_code:found.code,medical_order_codes:[]});
+          return reply("Para agendar "+found.name+", envie uma foto legível ou PDF do pedido médico, por favor.");
+        }
         await repo.saveLaraSession(phone,{state:"awaiting_date",exam_code:found.code});
         return reply(examOverview(found)+"\nPara qual *data* deseja solicitar um horário? Informe DD/MM/AAAA.");
       }
@@ -380,6 +401,10 @@ export function createCedipiClinicalAssistant({
     if(selected && booking) {
       if(selected.add_on_only || selected.duration_minutes==null) {
         return reply("Este exame precisa ser combinado com outro procedimento ou ter a duração confirmada pela equipe. Vou encaminhar à recepção.","exam_needs_review");
+      }
+      if(requireMedicalOrder && !session.medical_order_codes?.includes(selected.code)) {
+        await repo.saveLaraSession(phone,{state:"awaiting_medical_order",exam_code:selected.code,medical_order_codes:[]});
+        return reply("Para agendar "+selected.name+", pode enviar uma foto legível ou PDF do pedido médico?");
       }
       const day=parseDay(raw,now());
       if(!day) {
@@ -409,6 +434,7 @@ export function createCedipiClinicalAssistant({
       "Olá! Sou a Lara, assistente virtual da CEDIPI. 😊 Posso informar valores, preparos e médicos, além de registrar pedidos de agendamento. Qual exame você procura?"
     );
     if (/\b(agendar|agendamento|horario|marcar|exame)\b/.test(message)) {
+      if(requireMedicalOrder){await repo.saveLaraSession(phone,{state:"awaiting_medical_order",medical_order_codes:[]});return reply("Claro! Pode enviar uma foto legível ou PDF do seu pedido médico?");}
       await repo.saveLaraSession(phone,{state:"awaiting_exam"});
       return reply("Claro! Qual é o nome do exame que deseja realizar? Se tiver o pedido médico, pode informar o nome do procedimento.");
     }
