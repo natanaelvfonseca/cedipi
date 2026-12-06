@@ -180,15 +180,14 @@ export function createCedipiClinicalAssistant({
           +"Vou encaminhar à recepção.","exam_needs_review");
       }
       await repo.saveLaraSession(phone,{
-        state:"awaiting_date",exam_code:selected.code,
+        state:requireMedicalOrder?"awaiting_name":"awaiting_date",exam_code:selected.code,
         medical_order_codes:[selected.code],
         source:"medical_order",
       });
       return reply("Recebi seu pedido médico e identifiquei *"+selected.name+"*. "
         +""
         +(selected.medical_approval?" A confirmação exige aprovação médica.":"")
-        +" Para agendar, *qual data você prefere?* "
-        +"Pode responder 'amanhã' ou DD/MM/AAAA.");
+        +(requireMedicalOrder?" Qual é o nome completo do paciente?":" Para agendar, *qual data você prefere?* Pode responder 'amanhã' ou DD/MM/AAAA."));
     }
     const options=choices.slice(0,6);
     await repo.saveLaraSession(phone,{
@@ -330,6 +329,10 @@ export function createCedipiClinicalAssistant({
       if (!/^[\p{L} .'-]{3,110}$/u.test(name) || name.split(" ").length<2) {
         return reply("Por favor, informe seu *nome e sobrenome* para a recepção identificar a solicitação.");
       }
+      if(requireMedicalOrder && !session.selected_start) {
+        await repo.saveLaraSession(phone,{...session,state:"awaiting_date",patient_name:name});
+        return reply("Obrigada, "+name+". Qual dia você prefere para realizar o exame?");
+      }
       await repo.saveLaraSession(phone,{
         ...session,state:"awaiting_confirmation",patient_name:name,
       });
@@ -345,16 +348,37 @@ export function createCedipiClinicalAssistant({
             +"Responda *sim* ou *não*. O horário ainda não está reservado."));
     }
 
+    if (session.state==="awaiting_period" && current && requireMedicalOrder) {
+      const period=/\bmanha\b/.test(message)?"morning":/\btarde\b/.test(message)?"afternoon":/\b(qualquer|tanto faz|indiferente)\b/.test(message)?"any":null;
+      if(!period)return reply("Você prefere de manhã ou à tarde?");
+      const day=typeof session.selected_day==="string"?session.selected_day.slice(0,10):new Date(session.selected_day).toISOString().slice(0,10);
+      let times;
+      try{times=await repo.listProposedExamTimes({exam:current,date:day,period,limit:5});}
+      catch(error){if(!(error instanceof AgendaPolicyError))throw error;return reply("Preciso respeitar as regras de horários da clínica.",error.decision.decision==="deny"?null:error.code);}
+      if(!times.length){await repo.saveLaraSession(phone,{...session,state:"awaiting_date",selected_day:null,offered_options:null});return reply("Não encontrei horário livre nesse período. Qual outro dia você prefere?");}
+      await repo.saveLaraSession(phone,{...session,state:"awaiting_slot",offered_options:times});
+      return reply("Tenho um horário disponível às "+formatSlot(times[0])+". Esse horário fica bom para você?");
+    }
     if (session.state==="awaiting_slot" && current) {
       const choice=Number(message);
       const offered=Array.isArray(session.offered_options)?session.offered_options:[];
-      const option=Number.isInteger(choice)&&choice>0?offered[choice-1]:null;
+      if(requireMedicalOrder && /^(nao|outro|proximo)$/.test(message)) {
+        const remaining=offered.slice(1);
+        if(!remaining.length){await repo.saveLaraSession(phone,{...session,state:"awaiting_date",offered_options:null,selected_day:null});return reply("Qual outro dia você prefere?");}
+        await repo.saveLaraSession(phone,{...session,offered_options:remaining});
+        return reply("O próximo horário disponível é às "+formatSlot(remaining[0])+". Esse fica bom para você?");
+      }
+      const option=requireMedicalOrder?(/^(sim|pode|confirmo|ok|isso|1)$/.test(message)?offered[0]:null):Number.isInteger(choice)&&choice>0?offered[choice-1]:null;
       if(!option||!option.start||!option.doctor) {
-        return reply("Por favor, responda com o número de uma das opções de horário exibidas, ou me diga outra data no formato DD/MM/AAAA.");
+        return reply(requireMedicalOrder?"Esse horário fica bom para você? Responda sim ou não.":"Por favor, responda com o número de uma das opções de horário exibidas, ou me diga outra data no formato DD/MM/AAAA.");
       }
       if(new Date(option.start).getTime()<=now().getTime()) {
         await repo.saveLaraSession(phone,{state:"awaiting_date",exam_code:current.code});
         return reply("Esse horário já passou. Informe outra data no formato DD/MM/AAAA.");
+      }
+      if(requireMedicalOrder && session.patient_name){
+        await repo.saveLaraSession(phone,{...session,state:"awaiting_confirmation",selected_start:option.start,selected_doctor_name:option.doctor});
+        return reply("Confirma "+current.name+" para "+session.patient_name+", no dia "+String(session.selected_day).slice(0,10)+", às "+formatSlot(option)+"? Responda sim ou não.");
       }
       await repo.saveLaraSession(phone,{
         state:"awaiting_name",exam_code:current.code,
@@ -375,6 +399,7 @@ export function createCedipiClinicalAssistant({
           await repo.saveLaraSession(phone,{state:"awaiting_medical_order",exam_code:found.code,medical_order_codes:[]});
           return reply("Para agendar "+found.name+", envie uma foto legível ou PDF do pedido médico, por favor.");
         }
+        if(requireMedicalOrder){await repo.saveLaraSession(phone,{...session,state:"awaiting_name",exam_code:found.code,offered_options:null});return reply("Identifiquei "+found.name+". Qual é o nome completo do paciente?");}
         await repo.saveLaraSession(phone,{state:"awaiting_date",exam_code:found.code});
         return reply(examOverview(found)+"\nPara qual *data* deseja solicitar um horário? Informe DD/MM/AAAA.");
       }
@@ -406,11 +431,14 @@ export function createCedipiClinicalAssistant({
         await repo.saveLaraSession(phone,{state:"awaiting_medical_order",exam_code:selected.code,medical_order_codes:[]});
         return reply("Para agendar "+selected.name+", pode enviar uma foto legível ou PDF do pedido médico?");
       }
+      if(requireMedicalOrder && !session.patient_name){await repo.saveLaraSession(phone,{...session,state:"awaiting_name",exam_code:selected.code});return reply("Qual é o nome completo do paciente?");}
       const day=parseDay(raw,now());
       if(!day) {
-        await repo.saveLaraSession(phone,{state:"awaiting_date",exam_code:selected.code});
+        await repo.saveLaraSession(phone,{...session,state:"awaiting_date",exam_code:selected.code});
+        if(requireMedicalOrder)return reply("Qual dia você prefere para realizar o exame?");
         return reply("Vamos solicitar *"+selected.name+"* ("+fmtPrice(selected.price_cents)+"). Para qual *data* deseja atendimento? Informe DD/MM/AAAA ou 'amanhã'. A disponibilidade será verificada antes da confirmação.");
       }
+      if(requireMedicalOrder){await repo.saveLaraSession(phone,{...session,state:"awaiting_period",exam_code:selected.code,selected_day:day});return reply("Você prefere de manhã ou à tarde?");}
       let times;
       try {
         if(nativeEnabled)await requireStoredAgendaPolicy("availability");
@@ -434,7 +462,7 @@ export function createCedipiClinicalAssistant({
       "Olá! Sou a Lara, assistente virtual da CEDIPI. 😊 Posso informar valores, preparos e médicos, além de registrar pedidos de agendamento. Qual exame você procura?"
     );
     if (/\b(agendar|agendamento|horario|marcar|exame)\b/.test(message)) {
-      if(requireMedicalOrder){await repo.saveLaraSession(phone,{state:"awaiting_medical_order",medical_order_codes:[]});return reply("Claro! Pode enviar uma foto legível ou PDF do seu pedido médico?");}
+      if(requireMedicalOrder){await repo.saveLaraSession(phone,{state:"awaiting_exam",medical_order_codes:[]});return reply("Olá! Sou a Lara, atendente virtual da CEDIPI. Qual exame você gostaria de agendar?");}
       await repo.saveLaraSession(phone,{state:"awaiting_exam"});
       return reply("Claro! Qual é o nome do exame que deseja realizar? Se tiver o pedido médico, pode informar o nome do procedimento.");
     }
