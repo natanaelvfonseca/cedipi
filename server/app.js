@@ -1,3 +1,4 @@
+import {createGetLaraContactMemoryHandler} from "./lara-contact-memory.js";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
@@ -127,6 +128,7 @@ export function createApp({
   app.post("/api/whatsapp/instance/connect", createConnectWhatsAppHandler());
   app.post("/api/whatsapp/instance/disconnect", createDisconnectWhatsAppHandler());
   app.get("/api/whatsapp/conversations", createListWhatsAppConversationsHandler());
+  app.get("/api/whatsapp/conversations/:conversationId/memory", createGetLaraContactMemoryHandler());
   app.get("/api/whatsapp/conversations/:conversationId/messages", createListWhatsAppMessagesHandler());
   app.get("/api/whatsapp/conversations/:conversationId/messages/:messageId/media", createGetWhatsAppMessageMediaHandler());
   app.get("/api/whatsapp/conversations/:conversationId/messages/:messageId/analysis",
