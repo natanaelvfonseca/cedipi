@@ -162,7 +162,7 @@ test("native calendar confirms below R$400 and collects Pix only after paid slot
  const sessions=new Map();
  const docs=[];
  const assistant=createCedipiClinicalAssistant({
-   now:()=>knownDate,nativeEnabled:true,
+   now:()=>knownDate,nativeEnabled:true,requireMedicalOrder:false,
    repo:{
      listOfficialExams:async()=>all,
      readLaraSession:async(phone)=>sessions.get(phone)??{phone,state:"idle"},
@@ -195,7 +195,7 @@ test("native payment reservation never exposes a Pix key before slot confirmatio
  const sessions=new Map();
  const order=[];
  const assistant=createCedipiClinicalAssistant({
-   now:()=>knownDate,nativeEnabled:true,
+   now:()=>knownDate,nativeEnabled:true,requireMedicalOrder:false,
    repo:{
      listOfficialExams:async()=>all,
      readLaraSession:async phone=>sessions.get(phone)??{phone,state:"idle"},
@@ -274,4 +274,30 @@ test("Unknown, ambiguous and incomplete orders never reserve invented procedures
   phone,examNames:["Core-Biopsy de partes moles"],
  });
  assert.equal(incomplete.handoffReason,"exam_needs_review");
+});
+
+test("native intake follows the original medical-order, name, day, period and earliest-slot sequence",async()=>{
+ const phone="5511999999999"; let session={state:"idle",medical_order_codes:[]};let bookings=0,queries=0;
+ const assistant=createCedipiClinicalAssistant({
+  now:()=>knownDate,nativeEnabled:true,requireMedicalOrder:true,modelConfigured:false,
+  repo:{
+   listOfficialExams:async()=>all,
+   readLaraSession:async()=>session,
+   saveLaraSession:async(_p,changes)=>{session={...changes,medical_order_codes:changes.state==="idle"?[]:changes.medical_order_codes??session.medical_order_codes};},
+   listProposedExamTimes:async input=>{queries++;assert.equal(input.period,"morning");assert.equal(input.exam.code,exam.code);return [{doctor:"Danilo",start:"2026-11-17T12:00:00.000Z",end:"2026-11-17T12:15:00.000Z"},{doctor:"Danilo",start:"2026-11-17T13:00:00.000Z",end:"2026-11-17T13:15:00.000Z"}];},
+  },
+  nativeBooking:async input=>{bookings++;assert.equal(input.patientName,"Maria Silva");assert.equal(input.start,"2026-11-17T13:00:00.000Z");return {status:"confirmed",doctor:"Danilo",start:input.start,depositCents:0};},
+ });
+ const ask=body=>assistant.answer({phone,batch:[{body}]});
+ assert.match((await ask("Quero agendar")).text,/Qual exame/);
+ assert.match((await ask("Ultrassom de tireoide")).text,/PDF/);
+ assert.equal(queries,0);
+ assert.match((await assistant.handleMedicalOrder({phone,examNames:[exam.name]})).text,/nome completo/);
+ assert.match((await ask("Maria Silva")).text,/Qual dia/);
+ assert.match((await ask("17/11/2026")).text,/manhã ou à tarde/);
+ const first=await ask("manhã");
+ assert.match(first.text,/09:00/);assert.doesNotMatch(first.text,/10:00/);
+ assert.match((await ask("não")).text,/10:00/);
+ assert.match((await ask("sim")).text,/Confirma/);assert.equal(bookings,0);
+ assert.match((await ask("sim")).text,/Agendamento confirmado/);assert.equal(bookings,1);
 });
