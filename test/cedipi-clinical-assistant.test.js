@@ -301,3 +301,33 @@ test("native intake follows the original medical-order, name, day, period and ea
  assert.match((await ask("sim")).text,/Confirma/);assert.equal(bookings,0);
  assert.match((await ask("sim")).text,/Agendamento confirmado/);assert.equal(bookings,1);
 });
+
+
+test("medical order cannot authorize an incomplete or mismatched catalog procedure",async()=>{
+ const {assistant,sessions,requests}=testAssistant();
+ const phone="5511999999999";
+ for(const examNames of [["tireoide"],["Ultrassom de tireoide","exame desconhecido"],[]]){
+  const result=await assistant.handleMedicalOrder({phone,examNames});
+  assert.equal(result.handoffReason,"exam_needs_review");
+  assert.deepEqual(sessions.get(phone).medical_order_codes,[]);
+  assert.equal(requests.length,0);
+ }
+});
+
+test("native intake does not disclose unrequested prices, duration or insurance amounts",async()=>{
+ const {sessions}=testAssistant();
+ const assistant=createCedipiClinicalAssistant({
+  nativeEnabled:true,requireMedicalOrder:true,modelConfigured:false,now:()=>knownDate,
+  repo:{listOfficialExams:async()=>all,readLaraSession:async p=>sessions.get(p)??{state:"idle"},
+   saveLaraSession:async(p,s)=>sessions.set(p,s)},
+ });
+ const ask=body=>assistant.answer({phone:"5511999999999",batch:[{body}]});
+ assert.doesNotMatch((await ask("Ultrassom de tireoide")).text,/R\$|15 minutos/);
+ assert.match((await ask("Qual o valor do ultrassom de tireoide?")).text,/210,00/);
+ assert.doesNotMatch((await ask("Quanto tempo demora o ultrassom de tireoide?")).text,/15 minutos/);
+ const insurance=await ask("Qual o valor do ultrassom de tireoide pelo convênio?");
+ assert.equal(insurance.handoffReason,"insurance_review");
+ assert.doesNotMatch(insurance.text,/R\$/);
+ assert.equal((await ask("Preciso da nota fiscal")).handoffReason,"invoice_review");
+ assert.equal((await ask("Dor no peito, tenho convênio")).handoffReason,"urgent");
+});
