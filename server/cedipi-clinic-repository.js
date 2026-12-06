@@ -57,7 +57,7 @@ export async function saveLaraSession(phone, changes, pool = getDatabasePool()) 
   return result.rows[0];
 }
 
-export async function listProposedExamTimes({ exam, date, doctorName, limit = 3 },
+export async function listProposedExamTimes({ exam, date, doctorName, period = "any", limit = 3 },
   pool = getDatabasePool()) {
   if (!datePattern.test(date) || !exam?.duration_minutes ||
       !Array.isArray(exam.doctor_names) || !exam.doctor_names.length) return [];
@@ -99,10 +99,11 @@ export async function listProposedExamTimes({ exam, date, doctorName, limit = 3 
     "     'awaiting_payment_proof','confirmed')",
     "   AND r.preferred_start<p.ends_at",
     "   AND r.preferred_start+make_interval(mins=>e.duration_minutes)>p.starts_at)",
+    " AND ($7::text = 'any' OR ($7::text = 'morning' AND (p.starts_at AT TIME ZONE $4)::time < TIME '12:00') OR ($7::text = 'afternoon' AND (p.starts_at AT TIME ZONE $4)::time >= TIME '12:00'))",
     " ORDER BY p.starts_at,p.doctor_name LIMIT $6::int;"
   ].join(" ");
   const result=await pool.query(sql,[date,exam.doctor_names,exam.duration_minutes,
-    timezone,doctorName??null,Math.min(5,Math.max(1,limit))]);
+    timezone,doctorName??null,Math.min(5,Math.max(1,limit)),period]);
   return result.rows.map(row=>({
     doctor:row.doctor_name,start:row.starts_at.toISOString(),
     end:row.ends_at.toISOString(),
