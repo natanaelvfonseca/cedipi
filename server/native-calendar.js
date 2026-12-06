@@ -39,7 +39,7 @@ export async function reserveNativeClinicAppointment({
     exam.add_on_only || exam.doctor_review && !exam.medical_approval) {
     throw new NativeCalendarError("invalid_reservation",422);
   }
-  if (process.env.LARA_PRODUCTION_MODE === "true" &&
+  if ((process.env.NODE_ENV === "production" || process.env.LARA_PRODUCTION_MODE === "true") &&
       process.env.CEDIPI_NATIVE_CALENDAR_VERIFIED !== "true") {
     throw new NativeCalendarError("calendar_not_verified",503);
   }
