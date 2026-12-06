@@ -5,7 +5,7 @@ import {
   listProposedExamTimes, createBookingRequest, readOfficialDocument,
 } from "./cedipi-clinic-repository.js";
 import { identifyLaraIntent } from "./lara-response.js";
-import { createNativeAgendaConversation } from "./native-agenda-conversation.js";
+import { createNativeAgendaConversation, createAgendaIntentClassifier } from "./native-agenda-conversation.js";
 
 const fmtPrice = (cents) =>
   new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(cents/100);
@@ -131,7 +131,9 @@ export function createCedipiClinicalAssistant({
   now=()=>new Date(),
   modelConfigured=Boolean(readOpenAiApiKey()),
 }={}) {
-  const agendaActions = createNativeAgendaConversation({repo,parseDay,now,...nativeAgendaActions});
+  const agendaActions = createNativeAgendaConversation({repo,parseDay,now,
+    classifyIntent:modelConfigured?createAgendaIntentClassifier({apiKey:readOpenAiApiKey()}):undefined,
+    ...nativeAgendaActions});
   // The prescription is part of the WhatsApp conversation, not a separate
   // menu/action. Never create a booking from an unverified LLM extraction:
   // resolve its names against the official CEDIPI catalog and ask the patient
