@@ -59,6 +59,7 @@ import {
   isAiControlSwitchDisabled,
 } from "./ai-control-model";
 import { LaraControl } from "./lara-control";
+import { ContactMemoryPanel } from "./contact-memory-panel";
 
 type ConversationsProps = {
   notify: (message: string, kind: "success" | "error") => void;
@@ -215,6 +216,8 @@ export function Conversations({ notify, openMobileMenu }: ConversationsProps) {
   const [conversationsError, setConversationsError] = useState(false);
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [memoryOpen,setMemoryOpen]=useState(true);
+  const [mobileMemoryOpen,setMobileMemoryOpen]=useState(false);
   const [messages, setMessages] = useState<WhatsAppMessage[]>([]);
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [messagesError, setMessagesError] = useState(false);
@@ -504,7 +507,7 @@ export function Conversations({ notify, openMobileMenu }: ConversationsProps) {
         <LaraControl compact notify={notify} />
       </header>
 
-      <section className={`inbox-shell ${selectedConversation ? "has-selection" : ""}`}>
+      <section className={`inbox-shell ${selectedConversation ? "has-selection" : ""} ${selectedConversation&&memoryOpen?"has-memory":""} ${mobileMemoryOpen?"mobile-memory-open":""}`}>
         <aside className="conversations-list" aria-label="Lista de conversas">
           <div className="conversations-list-head">
             <div><h2>Conversas</h2><span>{conversations.length}</span></div>
@@ -516,7 +519,7 @@ export function Conversations({ notify, openMobileMenu }: ConversationsProps) {
             {!conversationsLoading && !conversationsError && conversations.length === 0 ? <div className="inbox-state"><MessageCircle size={20} />Nenhuma conversa encontrada.</div> : null}
             {!conversationsLoading && conversations.length > 0 && visibleConversations.length === 0 ? <div className="inbox-state">Nenhuma conversa corresponde à busca.</div> : null}
             {visibleConversations.map((conversation) => (
-              <button className={`conversation-item ${conversation.id === selectedId ? "selected" : ""}`} key={conversation.id} onClick={() => setSelectedId(conversation.id)}>
+              <button className={`conversation-item ${conversation.id === selectedId ? "selected" : ""}`} key={conversation.id} onClick={() => {setSelectedId(conversation.id);setMemoryOpen(true);setMobileMemoryOpen(false);}}>
                 <ContactAvatar conversation={conversation} />
                 <span className="conversation-item-copy"><span><strong>{conversation.name || conversation.phone}</strong><time>{formatConversationTime(conversation.lastMessageAt)}</time></span><span><small>{conversation.lastMessage || "Sem mensagens"}</small>{conversation.unreadCount > 0 ? <b>{conversation.unreadCount}</b> : null}</span></span>
               </button>
@@ -531,6 +534,7 @@ export function Conversations({ notify, openMobileMenu }: ConversationsProps) {
                 <button className="conversation-back" onClick={() => setSelectedId(null)} aria-label="Voltar para conversas"><ArrowLeft size={20} /></button>
                 <ContactAvatar conversation={selectedConversation} size="large" />
                 <div className="conversation-contact"><strong>{selectedConversation.name || selectedConversation.phone}</strong><span>{selectedConversation.phone}</span></div>
+                <button className="contact-memory-toggle" type="button" aria-label="Mostrar memória do contato" title="Memória do contato" onClick={()=>{setMemoryOpen(true);setMobileMemoryOpen(true);}}><FileText size={18}/></button>
                 <div className="individual-ai-control">
                   <span><small>IA nesta conversa</small><strong>{individualControl.loading ? "Consultando..." : individualUnavailable ? "Indisponível" : individualEnabled ? "Ativa" : "Pausada"}</strong></span>
                   <button type="button" className={`lara-switch ${individualEnabled ? "on" : "off"} ${individualUnavailable ? "unknown" : ""}`} role="switch" aria-checked={individualEnabled} aria-label={individualEnabled ? "Pausar IA nesta conversa" : "Ativar IA nesta conversa"} disabled={isAiControlSwitchDisabled(individualControl)} onClick={() => void toggleIndividualControl()}><span /></button>
@@ -561,6 +565,7 @@ export function Conversations({ notify, openMobileMenu }: ConversationsProps) {
             </>
           )}
         </section>
+        {selectedConversation&&memoryOpen?<ContactMemoryPanel key={selectedConversation.id} conversation={selectedConversation} close={()=>{setMemoryOpen(false);setMobileMemoryOpen(false);}}/>:null}
       </section>
     </div>
   );
