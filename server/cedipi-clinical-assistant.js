@@ -1,3 +1,4 @@
+import { AgendaPolicyError, requireAgendaPolicy } from "./agenda-policy.js";
 import { readOpenAiApiKey } from "./openai-credentials.js";
 import { reserveNativeClinicAppointment, NativeCalendarError } from "./native-calendar.js";
 import {
@@ -241,6 +242,10 @@ export function createCedipiClinicalAssistant({
               doctor:session.selected_doctor_name,patientName:session.patient_name,
             });
           } catch(error) {
+            if(error instanceof AgendaPolicyError){
+              await repo.saveLaraSession(phone,{state:"idle"});
+              return reply("Não registrei o agendamento. A solicitação precisa respeitar as regras da clínica.",error.decision.decision==="deny"?null:error.code);
+            }
             if (error instanceof NativeCalendarError) {
               if (error.code==="calendar_not_verified") {
                 return reply("Para não oferecer um horário já ocupado, preciso "
@@ -381,9 +386,14 @@ export function createCedipiClinicalAssistant({
         await repo.saveLaraSession(phone,{state:"awaiting_date",exam_code:selected.code});
         return reply("Vamos solicitar *"+selected.name+"* ("+fmtPrice(selected.price_cents)+"). Para qual *data* deseja atendimento? Informe DD/MM/AAAA ou 'amanhã'. A disponibilidade será verificada antes da confirmação.");
       }
-      const times=await repo.listProposedExamTimes({
-        exam:selected,date:day,limit:3,
-      });
+      let times;
+      try {
+        if(nativeEnabled)requireAgendaPolicy("availability");
+        times=await repo.listProposedExamTimes({exam:selected,date:day,limit:3});
+      }catch(error){
+        if(!(error instanceof AgendaPolicyError))throw error;
+        return reply("A consulta de horários está sujeita às regras da clínica.",error.decision.decision==="deny"?null:error.code);
+      }
       if(!times.length) {
         await repo.saveLaraSession(phone,{state:"awaiting_date",exam_code:selected.code});
         return reply("Não encontrei opções preliminares para essa data. Informe outra data ou posso encaminhar para uma atendente verificar encaixe.");
