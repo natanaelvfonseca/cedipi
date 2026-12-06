@@ -137,8 +137,9 @@ export function createApp({
   app.get("/api/doctors", createListDoctorsHandler());
   app.get("/api/scheduling/availability", createListAvailabilityHandler(availabilityReader));
   app.get("/api/scheduling/live-availability",
-    process.env.CEDIPI_APPOINTMENTS_BACKEND==="native"
-      ?createNativeLiveAvailabilityHandler():createLiveAvailabilityHandler());
+    (process.env.CEDIPI_APPOINTMENTS_BACKEND??"native")==="native"
+      ?createNativeLiveAvailabilityHandler():process.env.CEDIPI_APPOINTMENTS_BACKEND==="n8n"
+        ?createLiveAvailabilityHandler():(_req,res)=>res.status(503).json({ok:false,error:"availability_backend_unavailable"}));
   app.get("/api/scheduling/blocks", createListScheduleBlocksHandler());
   app.post("/api/scheduling/blocks", createPostScheduleBlocksHandler());
   app.delete("/api/scheduling/blocks", createDeleteScheduleBlocksHandler());
