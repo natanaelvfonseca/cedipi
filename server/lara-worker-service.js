@@ -3,6 +3,7 @@ import { canLaraReply, setConversationAiEnabled } from "./ai-conversation-contro
 import { createLaraModel, composeLaraReply } from "./lara-response.js";
 import { createCedipiClinicalAssistant } from "./cedipi-clinical-assistant.js";
 import { createLaraMediaService,replyForMediaAnalysis } from "./lara-media-service.js";
+import { createLaraAudioService } from "./lara-audio-service.js";
 import * as repository from "./lara-inbox-repository.js";
 
 function publicStatus(status) {
@@ -25,6 +26,8 @@ export function createLaraWorker({
   clinicalAssistant = createCedipiClinicalAssistant(),
   mediaService = createLaraMediaService(),
   mediaEnabled = process.env.LARA_MEDIA_ANALYSIS_ENABLED === "true",
+  audioService = createLaraAudioService(),
+  audioEnabled = process.env.LARA_AUDIO_TRANSCRIPTION_ENABLED === "true",
   evolutionFactory = createEvolutionClient,
 } = {}) {
   async function runOnce() {
@@ -60,8 +63,27 @@ export function createLaraWorker({
       }
 
       let reply;
+      const audioBatch=batch.filter(item=>item.media_kind==="audio");
+      if(audioBatch.length && audioEnabled){
+        if(batch.filter(item=>item.media_kind).length>4){
+          reply={text:"Recebi vários arquivos. Pode enviar até quatro por vez para eu conseguir analisar com segurança?",handoffReason:null};
+        }else{
+          try{
+            const transcripts=await Promise.all(audioBatch.map(item=>audioService.transcribe({
+              instance:"Cedipi",phone:job.phone,messageId:item.message_id,sourceJid:item.source_jid??item.remote_jid,
+            })));
+            const byId=new Map(audioBatch.map((item,i)=>[item.id,transcripts[i]]));
+            batch=batch.map(item=>item.media_kind==="audio"
+              ? {...item,body:byId.get(item.id),media_kind:null,transcribedAudio:true}:item);
+          }catch{
+            reply={text:"Não consegui entender o áudio com segurança. Pode enviar novamente ou escrever sua solicitação?",handoffReason:null};
+          }
+        }
+      }
       const mediaBatch=batch.filter(item=>item.media_kind);
-      if(mediaBatch.length) {
+      if(reply){
+        // A failed transcription must not fall through to any booking action.
+      } else if(mediaBatch.length) {
         // Process WhatsApp attachments automatically, within the same durable
         // conversation job and the same contact allowlist as ordinary text.
         // Multiple photographed pages may arrive as one debounced batch.
