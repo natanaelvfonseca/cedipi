@@ -70,6 +70,8 @@ services:
       LARA_OPENAI_ENDPOINT: http://mock:4000/openai/v1/responses
       CEDIPI_AI_CONTROL_BACKEND: database
       LARA_INGEST_ENABLED: "true"
+      LARA_AUDIO_TRANSCRIPTION_ENABLED: "true"
+      LARA_AUDIO_OPENAI_ENDPOINT: http://mock:4000/openai/v1/audio/transcriptions
       LARA_OUTBOUND_ENABLED: "true"
       LARA_CUTOVER_CONFIRMED: "true"
     depends_on:
