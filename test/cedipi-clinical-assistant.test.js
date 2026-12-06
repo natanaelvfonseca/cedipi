@@ -44,7 +44,7 @@ function testAssistant() {
   createBookingRequest:async(r)=>{requests.push(r);return {id:"id",status:r.status};},
   readOfficialDocument:async()=>"Agenda Dr Danilo...",
  };
- const assistant=createCedipiClinicalAssistant({repo:fakeRepo,now:()=>knownDate});
+ const assistant=createCedipiClinicalAssistant({repo:fakeRepo,now:()=>knownDate,nativeEnabled:false});
  const ask=(text,phone="5511999999999")=>assistant.answer({phone,batch:[{body:text}]});
  return {ask,assistant,sessions,requests,calls};
 }
