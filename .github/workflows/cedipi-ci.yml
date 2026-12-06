@@ -3,7 +3,7 @@ name: CEDIPI validation
 on:
   pull_request:
   push:
-    branches: [main, feat/cedipi-native-ai-control]
+    branches: [main, test]
   workflow_dispatch:
 
 jobs:
