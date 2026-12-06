@@ -21,7 +21,7 @@ export async function listDoctors() {
 
 export async function listAvailability({ date, doctor }) {
   const pool = getDatabasePool();
-  if (process.env.CEDIPI_APPOINTMENTS_BACKEND==="native") {
+  if ((process.env.CEDIPI_APPOINTMENTS_BACKEND??"native")==="native") {
     await expireNativeHolds(pool);
   }
   const client = await pool.connect();
