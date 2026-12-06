@@ -1,4 +1,4 @@
-import { AgendaPolicyError, requireAgendaPolicy } from "./agenda-policy.js";
+import { AgendaPolicyError, requireStoredAgendaPolicy } from "./agenda-policy.js";
 import { NativeCalendarError } from "./native-calendar.js";
 import { listNativePatientAppointments, changeNativePatientAppointment } from "./native-calendar-actions.js";
 
@@ -58,7 +58,7 @@ export function createNativeAgendaConversation({
     return reply("Para qual data deseja remarcar *"+describe(booking)+"*? Informe DD/MM/AAAA ou amanhã.");
   };
   const confirm=async(phone,action,booking,slot)=>{
-    requireAgendaPolicy(action,{originalStart:booking.start,targetStart:slot?.start,now:now().getTime()});
+    await requireStoredAgendaPolicy(action,{originalStart:booking.start,targetStart:slot?.start,now:now().getTime()});
     await save(phone,{step:"confirm",action,booking,slot});
     return reply(action==="cancel"
       ?"Confirma o cancelamento de *"+describe(booking)+"*? Responda sim ou não."
@@ -125,7 +125,7 @@ export function createNativeAgendaConversation({
         return reply("Vamos recomeçar a consulta dos seus horários.");
       }
       if(cancel&&reschedule)return reply("Você deseja cancelar ou remarcar seu agendamento?");
-      requireAgendaPolicy("list");
+      await requireStoredAgendaPolicy("list");
       const bookings=await listAppointments({phone});
       if(!bookings.length)return reply("Não encontrei agendamentos futuros para este número. Se a reserva estiver em outro contato, a recepção poderá conferir.");
       if(!cancel&&!reschedule)return reply("Seus agendamentos futuros na CEDIPI:\n"+bookings.map(describe).join("\n")+"\nPosso ajudar a remarcar ou cancelar.");
