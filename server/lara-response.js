@@ -137,7 +137,7 @@ export async function composeLaraReply({
     await handoff(intent === "knowledge" ? "unknown_information" : intent);
     return { text: HANDOFF, handoffReason: intent === "knowledge" ? "unknown_information" : intent };
   }
-  const messages = [...history, { role: "user", content: text }].slice(-14);
+  const messages = [...history, { role: "user", content: text }].slice(-51);
   const reply = await model.answer({ messages, sources });
   // Do not let a model turn an informational answer into a fake booking.
   if (/(agendamento|consulta).{0,35}(confirmad|marcad)|confirmad.{0,45}(horario|consulta|agendamento)/i.test(
