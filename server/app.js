@@ -1,6 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
+import { createGetAgendaPolicyHandler, createPutAgendaPolicyHandler } from "./agenda-policy-handlers.js";
 import { createDatabaseHealthHandler } from "./database-health.js";
 import { createLaraOperationsHandler } from "./lara-operations-handlers.js";
 import { createLaraWebhookHandler } from "./lara-webhook.js";
@@ -107,6 +108,8 @@ export function createApp({
   app.post("/api/users", requireAdmin, users.create);
   app.patch("/api/users/:userId", requireAdmin, users.update);
   app.post("/api/users/:userId/reset-password", requireAdmin, users.resetPassword);
+  app.get("/api/agenda/policies", requireAdmin, createGetAgendaPolicyHandler());
+  app.put("/api/agenda/policies", requireAdmin, createPutAgendaPolicyHandler());
   app.get("/api/lara/readiness", requireAdmin, createLaraReadinessHandler());
   app.get("/api/lara/operations", requireAdmin, createLaraOperationsHandler());
   app.get("/api/lara/catalog", requireAdmin, createListOfficialCatalogHandler());
