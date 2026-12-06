@@ -34,10 +34,11 @@ import { AccountMenu } from "./account-menu";
 import { useAuth } from "./auth-context";
 import { UsersScreen } from "./users";
 import { LaraManagement } from "./lara-management";
+import { AgendaPolicies } from "./agenda-policies";
 
 type ViewMode = "day" | "week";
-type AppView = "agenda" | "conversations" | "patients" | "doctors" | "users" | "lara" | "settings";
-type ComingSoonView = Exclude<AppView, "agenda" | "conversations" | "users" | "lara">;
+type AppView = "agenda" | "conversations" | "patients" | "doctors" | "users" | "lara" | "agenda-policies" | "settings";
+type ComingSoonView = Exclude<AppView, "agenda" | "conversations" | "users" | "lara" | "agenda-policies">;
 
 const navItems = [
   { id: "agenda" as const, label: "Agenda", icon: CalendarDays },
@@ -46,6 +47,7 @@ const navItems = [
   { id: "doctors" as const, label: "Médicos", icon: Stethoscope },
   { id: "users" as const, label: "Usuários", icon: UsersRound, adminOnly: true },
   { id: "lara" as const, label: "Lara IA", icon: Sparkles, adminOnly: true },
+  { id: "agenda-policies" as const, label: "Regras de Agendamento", icon: FileText, adminOnly: true },
   { id: "settings" as const, label: "Configurações", icon: Settings },
 ];
 
@@ -424,6 +426,8 @@ export default function Home() {
           <UsersScreen notify={showToast} openMobileMenu={() => setMobileNavOpen(true)} />
         ) : activeView === "lara" ? (
           <LaraManagement notify={showToast} openMobileMenu={() => setMobileNavOpen(true)} />
+        ) : activeView === "agenda-policies" ? (
+          <AgendaPolicies notify={showToast} openMobileMenu={() => setMobileNavOpen(true)} />
         ) : activeView === "agenda" ? <>
         <header className="topbar">
           <div className="title-wrap">
