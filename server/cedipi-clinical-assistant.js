@@ -228,6 +228,11 @@ export function createCedipiClinicalAssistant({
     if (intent==="urgent") return reply("Se você está em situação de emergência, procure atendimento de urgência imediatamente. No Brasil, o SAMU atende pelo 192. A Lara não realiza avaliação médica.","urgent");
     if (intent==="human") return reply("Vou encaminhar sua conversa para a recepção da CEDIPI. Uma atendente continuará seu atendimento.","human");
     if (medical) return reply(MEDS,"medication_or_special_prep");
+    // Speech recognition can mishear a negation. Require a separate typed
+    // confirmation for any final scheduling write, including existing bookings.
+    if(batch.some(item=>item.transcribedAudio) && session.state==="awaiting_confirmation") {
+      return reply("Para evitar erro na transcrição, confirme por mensagem escrita: sim ou não. Nenhum agendamento foi alterado.");
+    }
     if(nativeEnabled && /\b(convenio|convenios|plano de saude|unimed|bradesco saude|amil)\b/.test(message)) {
       return reply("Para conferir o atendimento pelo seu convênio, vou encaminhar você à recepção da CEDIPI.","insurance_review");
     }
