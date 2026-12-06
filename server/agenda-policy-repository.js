@@ -7,14 +7,19 @@ export function normalizeAgendaRules(input){
   for(const action of actions){
     const r=input[action];
     if(!r||!["allow","handoff","deny"].includes(r.mode))throw Error("invalid_policy");
-    const allowed=["mode","lateAction","feeReview",...(action==="cancel"||action==="reschedule"?["minOriginalNoticeHours"]:[]),...(action==="book"||action==="reschedule"?["minTargetNoticeHours"]:[])];
+    const allowed=["mode","lateAction","feeReview",...(action==="cancel"||action==="reschedule"?["minOriginalNoticeHours"]:[]),...(action==="book"||action==="reschedule"?["minTargetNoticeHours","maxTargetNoticeHours","allowSameDay"]:[]),...(action==="book"?["holdHours","noShowNotes"]:[]),...(action==="reschedule"?["maxReschedules"]:[]),...(["cancel","reschedule"].includes(action)?["financialNotes"]:[]),"exceptionNotes"];
     if(Object.keys(r).some(k=>!allowed.includes(k)))throw Error("invalid_policy");
     const rule={mode:r.mode};
-    for(const key of ["minOriginalNoticeHours","minTargetNoticeHours"]){
+    for(const key of ["minOriginalNoticeHours","minTargetNoticeHours","maxTargetNoticeHours"]){
       if(r[key]!==undefined){if(!hours(r[key]))throw Error("invalid_policy");rule[key]=r[key];}
     }
     if(r.lateAction!==undefined){if(!["handoff","deny"].includes(r.lateAction))throw Error("invalid_policy");rule.lateAction=r.lateAction;}
     if(r.feeReview!==undefined){if(typeof r.feeReview!=="boolean"||!["cancel","reschedule"].includes(action))throw Error("invalid_policy");rule.feeReview=r.feeReview;}
+    if(rule.minTargetNoticeHours!==undefined&&rule.maxTargetNoticeHours!==undefined&&rule.minTargetNoticeHours>rule.maxTargetNoticeHours)throw Error("invalid_policy");
+    if(r.allowSameDay!==undefined){if(typeof r.allowSameDay!=="boolean")throw Error("invalid_policy");rule.allowSameDay=r.allowSameDay;}
+    if(r.holdHours!==undefined){if(!Number.isFinite(r.holdHours)||r.holdHours<=0||r.holdHours>720)throw Error("invalid_policy");rule.holdHours=r.holdHours;}
+    if(r.maxReschedules!==undefined){if(!Number.isInteger(r.maxReschedules)||r.maxReschedules<0||r.maxReschedules>100)throw Error("invalid_policy");rule.maxReschedules=r.maxReschedules;}
+    for(const key of ["financialNotes","exceptionNotes","noShowNotes"]){if(r[key]!==undefined){if(typeof r[key]!=="string"||r[key].length>2000)throw Error("invalid_policy");if(r[key].trim())rule[key]=r[key].trim();}}
     result[action]=rule;
   }
   return result;
