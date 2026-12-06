@@ -63,6 +63,11 @@ jobs:
         run: node --test test/lara-media-postgres.test.js
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/cedipi_core
+      - name: Agenda policy draft approval and audit PostgreSQL test
+        run: node --test test/agenda-policy-postgres.test.js
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/cedipi_core
+          CEDIPI_POLICY_TEST_DB: isolated
       - name: Prepare isolated Docker homologation configuration
         run: |
           printf '%s\n' \
