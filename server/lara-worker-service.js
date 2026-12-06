@@ -102,8 +102,11 @@ export function createLaraWorker({
                 if(advanced)reply=advanced;
               }
             } else {
-              reply=replyForMediaAnalysis(analyses.find(x=>
-                x.category!=="medical_order")??analyses[0]);
+              // A readable first page must never hide an unreadable or failed later page.
+              const failed=analyses.find(x=>x.status!=="done");
+              const unreadable=analyses.find(x=>x.readable!==true || x.category==="unreadable");
+              const other=analyses.find(x=>x.category!=="medical_order");
+              reply=replyForMediaAnalysis(failed??unreadable??other??analyses[0]);
             }
           } catch {
             // Never invent the contents of a prescription or a confirmation.
