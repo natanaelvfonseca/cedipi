@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { getDatabasePool } from "./database.js";
-import { requireAgendaPolicy } from "./agenda-policy.js";
+import { requireStoredAgendaPolicy } from "./agenda-policy.js";
 
 const zone = "America/Sao_Paulo";
 const validPhone = /^55\d{10,11}$/;
@@ -83,7 +83,7 @@ export async function reserveNativeClinicAppointment({
        time.start_time.getTime() > Date.now()+45*86400000) {
       throw new NativeCalendarError("time_out_of_range",422);
     }
-    const policy=requireAgendaPolicy("book",{targetStart:new Date(time.start_time).toISOString()});
+    const policy=await requireStoredAgendaPolicy("book",{targetStart:new Date(time.start_time).toISOString()},client);
     const schedule=await client.query(
       "SELECT 1 FROM doctor_weekly_schedules s WHERE s.doctor_id=$1 AND s.active"
       + " AND s.weekday=EXTRACT(ISODOW FROM $2::date)"
