@@ -1,5 +1,25 @@
 import { createLaraTestPoller } from "./lara-test-poller.js";
 import { createLaraWorker } from "./lara-worker-service.js";
+import { canLaraReply, getConversationAiEnabled } from "./ai-conversation-control-repository.js";
+
+/**
+ * A strict single-contact test may operate while the GLOBAL Lara control is
+ * paused, keeping the old n8n receptionist disabled for all other contacts.
+ * Requires an explicit opt-in. The per-contact switch remains authoritative.
+ */
+export function createLaraTestReplyGate({
+  allowWhileGlobalPaused = process.env.LARA_TEST_ALLOW_PAUSED_GLOBAL === "true",
+  testMode = process.env.LARA_TEST_MODE === "true",
+  allowedPhone = process.env.LARA_TEST_PHONE,
+  regularGate = canLaraReply,
+  contactEnabled = getConversationAiEnabled,
+} = {}) {
+  if (!allowWhileGlobalPaused) return regularGate;
+  if (!testMode || !/^55\d{10,11}$/.test(allowedPhone ?? "")) {
+    throw new Error("Lara test override requires a valid allowlisted test contact");
+  }
+  return async phone => phone === allowedPhone && await contactEnabled(phone) === true;
+}
 
 /**
  * Separate, explicit test mode. A strict allowlist and a fixed LID JID
@@ -12,6 +32,7 @@ export function startLaraTestMode({
     cutoverConfirmed: true,
     controlBackend: "database",
     allowedPhone: process.env.LARA_TEST_PHONE,
+    canReply: createLaraTestReplyGate(),
   }),
   log = console,
   pollEveryMs = 6000,
